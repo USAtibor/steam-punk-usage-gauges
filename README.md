@@ -1,6 +1,8 @@
-# Clockwork Quota
+# Steam Punk Usage Gauges
 
-A free Windows desktop instrument for the weekly allowances in Claude Code. The left needle shows all-models usage. The right shows Fable usage on plans that report it. Each colored peg marks how much of that allowance you could have used by now at an even pace.
+A free Windows desktop widget with eight steampunk gauge designs for Claude Code. The left needle shows weekly all-models usage. The right shows Fable usage on plans that report it. Each colored peg marks how much of that allowance you could have used by now at an even pace.
+
+[Download Steam Punk Usage Gauges for Windows](https://github.com/USAtibor/steam-punk-usage-gauges/releases/download/v2.4.0-beta.1/SteamPunkUsageGauges-Windows.zip)
 
 ![Brassworks in action. The left needle passes the green pace peg halfway around the dial.](docs/pace-demo.gif)
 
@@ -9,8 +11,8 @@ In this demo, the week is halfway over and the peg is at 50%. As the needle move
 ## Get the Windows beta
 
 1. Install Claude Code on Windows 10 or 11 and sign in with the account whose usage you want to see. [Claude Code setup](https://code.claude.com/docs/en/setup)
-2. Download **ClockworkQuota-Windows.zip** under **Assets** on the beta release. [Windows beta](../../releases/tag/v2.4.0-beta.1)
-3. Extract the ZIP and open **ClockworkQuota.exe**. The first reading appears after Claude Code responds. The beta executable is unsigned. The release includes a SHA-256 checksum for the ZIP.
+2. Download **SteamPunkUsageGauges-Windows.zip** under **Assets** on the beta release. [Windows beta](../../releases/tag/v2.4.0-beta.1)
+3. Extract the ZIP and open **SteamPunkUsageGauges.exe**. The first reading appears after Claude Code responds. The beta executable is unsigned. The release includes a SHA-256 checksum for the ZIP.
 
 ## Reading the instrument
 
@@ -49,7 +51,7 @@ The five Brassworks variations used its blank housing as a reference in Higgsfie
 
 ## Privacy
 
-Clockwork Quota asks your installed copy of Claude Code for its structured `get_usage` report. Authentication and requests to Anthropic are handled by Claude Code. The widget sends no chat prompts, runs no model tools, and has no analytics or developer-operated server. It keeps usage readings in memory and asks Claude Code to disable nonessential traffic for that process.
+Steam Punk Usage Gauges asks your installed copy of Claude Code for its structured `get_usage` report. Authentication and requests to Anthropic are handled by Claude Code. The widget sends no chat prompts, runs no model tools, and has no analytics or developer-operated server. It keeps usage readings in memory and asks Claude Code to disable nonessential traffic for that process.
 
 The widget saves the instrument’s appearance, size, position, pin and schedule choice in `UsageMeter.settings.json` beside the executable or in `%LOCALAPPDATA%\ClockworkUsageMeter`. It does not open credential files, collect API keys, or write usage logs. The project is independent of Anthropic.
 

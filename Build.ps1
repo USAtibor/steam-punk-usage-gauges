@@ -20,7 +20,7 @@ foreach ($asset in $artwork) {
     $common += '/resource:' + $asset.FullName + ',Clockwork.' + $asset.Name
 }
 $sources = @(Get-ChildItem -LiteralPath (Join-Path $root 'src') -Filter '*.cs' | ForEach-Object FullName)
-$output = if ($OutputPath) { [IO.Path]::GetFullPath($OutputPath) } else { Join-Path $root 'ClockworkQuota.exe' }
+$output = if ($OutputPath) { [IO.Path]::GetFullPath($OutputPath) } else { Join-Path $root 'SteamPunkUsageGauges.exe' }
 & $compiler @common @references /target:winexe /main:Clockwork.Program ('/out:' + $output) @sources
 if ($LASTEXITCODE -ne 0) { throw 'The widget did not compile.' }
 Write-Host "Built $output"
