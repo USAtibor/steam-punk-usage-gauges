@@ -1,0 +1,15 @@
+Clockwork Quota public beta
+
+You may download, install, build and run Clockwork Quota free of charge for
+your own use, including at work. You may share links to the project and
+screenshots or recordings of the app in use.
+
+The source and instrument artwork are included for inspection and local
+builds. Other redistribution, commercial resale, or reuse of the code or
+artwork in another product requires permission from the project maintainers.
+GitHub users may view and fork the public repository under GitHub's Terms of
+Service. This notice covers only rights held by the project contributors.
+
+The software is provided as is, without any warranty, to the extent permitted
+by applicable law. Claude Code and any subscription used with it are supplied
+by Anthropic under separate terms.

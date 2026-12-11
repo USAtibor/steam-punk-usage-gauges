@@ -1,0 +1,15 @@
+*.exe
+*.pdb
+*.settings.json
+*.settings.json.*.tmp
+*.log
+*.zip
+*.user
+.env
+.env.*
+.claude/
+.codex/
+.aws/
+bin/
+obj/
+release/
