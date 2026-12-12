@@ -3,7 +3,7 @@
 A free Windows desktop widget with eight steampunk gauge designs for Claude Code. The left needle shows weekly all-models usage. The right shows Fable usage on plans that report it. Each colored peg marks how much of that allowance you could have used by now at an even pace.
 
 > [!WARNING]
-> **Windows beta download under review.** Microsoft Defender Antivirus was reported to quarantine the executable in this release. Please do not download or run v2.4.0-beta.1 while the detection is investigated. If Defender quarantined it, leave it there and keep protection enabled. Follow [issue #1](https://github.com/USAtibor/steam-punk-usage-gauges/issues/1) for updates.
+> **Windows beta 1 has been withdrawn.** Microsoft Defender quarantined the executable from `v2.4.0-beta.1` on a Windows 11 PC. The Windows download has been removed. If you have a copy, do not run it or restore it from quarantine. Keep protection enabled. [Investigation and updates](https://github.com/USAtibor/steam-punk-usage-gauges/issues/1)
 
 ![Brassworks in action. The left needle passes the green pace peg halfway around the dial.](docs/pace-demo.gif)
 
@@ -54,4 +54,10 @@ The widget saves the instrument’s appearance, size, position, pin and schedule
 
 Run `.\Build.ps1` in PowerShell. It uses the Windows .NET Framework 4.8 compiler and WPF. Run `.\Build.ps1 -Verify` to test the meters, reset schedules, and desktop controls. Add `-Live` to check a signed-in account, or `-PreviewDirectory <folder>` to render the instrument, skins and schedule with sample readings.
 
-The app is free to download, build and run for your own use. [License](LICENSE.txt)
+## Release verification
+
+Maintainers can check a prepared Windows package with `.\Test-Release.ps1 -Package <zip> -Executable <exe> -ChecksumFile <SHA256SUMS.txt>`. The check runs Microsoft Defender on the archive and the standalone executable, then verifies that the original files and packaged executable still match. It also rejects missing or unexpected archive entries. It never runs the app.
+
+The result describes one machine at one point in time. An unresolved detection on another machine still blocks distribution. [Beta 1 investigation](https://github.com/USAtibor/steam-punk-usage-gauges/issues/1)
+
+[License](LICENSE.txt)
