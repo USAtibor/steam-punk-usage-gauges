@@ -1,13 +1,20 @@
 # Steam Punk Usage Gauges
 
-A free Windows desktop widget with eight steampunk gauge designs for Claude Code. The left needle shows weekly all-models usage. The right shows Fable usage on plans that report it. Each colored peg marks how much of that allowance you could have used by now at an even pace.
+Track your weekly Claude Code usage with a pair of steampunk gauges on your Windows desktop. The left needle shows usage across all models. The right shows Fable usage when your plan reports it. Each colored peg marks an even pace for the week. If the needle passes the peg, you're using that allowance faster than planned.
 
-> [!WARNING]
-> **Windows beta 1 has been withdrawn.** Microsoft Defender quarantined the executable from `v2.4.0-beta.1` on a Windows 11 PC. The Windows download has been removed. If you have a copy, do not run it or restore it from quarantine. Keep protection enabled. [Investigation and updates](https://github.com/USAtibor/steam-punk-usage-gauges/issues/1)
+**[Download Steam Punk Usage Gauges for Windows](https://github.com/USAtibor/steam-punk-usage-gauges/releases/download/v2.4.0-beta.1/SteamPunkUsageGauges-Windows.zip)** · Free · 2.4.0 Beta 1 · [See all eight designs](#instrument-skins)
 
 ![Brassworks in action. The left needle passes the green pace peg halfway around the dial.](docs/pace-demo.gif)
 
-In this demo, the week is halfway over and the peg is at 50%. As the needle moves from 32% to 68%, it crosses from under pace to over pace. The demo and screenshots use invented readings.
+Halfway through the week, the peg sits at 50%. Watch the needle move from 32% to 68% and cross the peg. The demo and screenshots use sample readings.
+
+## Get started on Windows
+
+1. On Windows 10 or 11, [install Claude Code](https://code.claude.com/docs/en/setup) and sign in to the account you want to monitor.
+2. Download `SteamPunkUsageGauges-Windows.zip` from the [beta release](https://github.com/USAtibor/steam-punk-usage-gauges/releases/tag/v2.4.0-beta.1). The beta is unsigned. You can verify the ZIP against [SHA256SUMS.txt](https://github.com/USAtibor/steam-punk-usage-gauges/releases/download/v2.4.0-beta.1/SHA256SUMS.txt).
+3. Extract the ZIP and open `SteamPunkUsageGauges.exe`. Right-click a dial and choose **Appearance** to pick a skin.
+
+**Microsoft Defender update, December 12, 2026.** Microsoft reviewed the original Beta 1 executable, classified it as **Not malware**, and removed the detection. We rescanned the unchanged ZIP and EXE with updated Defender definitions. Both scans found no threats. [Read the review and scan results](https://github.com/USAtibor/steam-punk-usage-gauges/issues/1).
 
 ## Reading the instrument
 
@@ -58,6 +65,6 @@ Run `.\Build.ps1` in PowerShell. It uses the Windows .NET Framework 4.8 compiler
 
 Maintainers can check a prepared Windows package with `.\Test-Release.ps1 -Package <zip> -Executable <exe> -ChecksumFile <SHA256SUMS.txt>`. The check runs Microsoft Defender on the archive and the standalone executable, then verifies that the original files and packaged executable still match. It also rejects missing or unexpected archive entries. It never runs the app.
 
-The result describes one machine at one point in time. An unresolved detection on another machine still blocks distribution. [Beta 1 investigation](https://github.com/USAtibor/steam-punk-usage-gauges/issues/1)
+Scan results apply to the files and definitions tested. If Defender still flags the download, leave it quarantined and [report the detection name and security intelligence version](https://github.com/USAtibor/steam-punk-usage-gauges/issues/1). Keep protection enabled.
 
 [License](LICENSE.txt)
