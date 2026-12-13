@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -63,6 +64,35 @@ namespace Clockwork
             }
 
             Check(clear, "Signing out clears account readings");
+            var command = new ProcessStartInfo { UseShellExecute = false };
+            const string blanket = "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC";
+            command.EnvironmentVariables.Remove(blanket);
+            ClaudeUsage.ConfigureReport(command);
+            Check(!command.EnvironmentVariables.ContainsKey(blanket), "Allow Claude Code to fetch fresh limits");
+            Check(new[] { "DISABLE_TELEMETRY", "DISABLE_ERROR_REPORTING", "DISABLE_AUTOUPDATER", "DISABLE_BUG_COMMAND" }
+                .All(key => command.EnvironmentVariables[key] == "1"), "Opt out of background services individually");
+            command.EnvironmentVariables[blanket] = "1";
+            ClaudeUsage.ConfigureReport(command);
+            Check(command.EnvironmentVariables[blanket] == "1", "Keep inherited traffic restrictions");
+            var complete = Parse(@"{'seven_day':{'utilization':39},'seven_day_fable':{'utilization':65}}".Replace('\'', '"'));
+            int attempts = 0;
+            var recovery = new UsageSource("Claude", delegate(CancellationToken token) {
+                if (++attempts == 1) return Parse("null");
+                if (attempts == 2) return Parse("{}");
+                return complete;
+            });
+            recovery.Sample(complete);
+            recovery.Refresh(CancellationToken.None).GetAwaiter().GetResult();
+            var after = DateTimeOffset.UtcNow;
+            Check(recovery.Problem.RetrySoon && !recovery.Ready(after.AddSeconds(15), false)
+                && recovery.Ready(after.AddSeconds(31), false), "Retry a null report once after 30 seconds");
+            Check(recovery.Stale(after) && recovery.Latest == complete, "A null report preserves the last pair as stale");
+            recovery.Refresh(CancellationToken.None).GetAwaiter().GetResult();
+            Check(recovery.Latest == complete && !recovery.Ready(after.AddMinutes(1), false),
+                "An empty report keeps the old pair and repeated failures back off");
+            recovery.Refresh(CancellationToken.None).GetAwaiter().GetResult();
+            Check(!recovery.Stale(DateTimeOffset.UtcNow) && recovery.Problem == null &&
+                recovery.Latest.All.Used == 39 && recovery.Latest.Fable.Used == 65, "Fresh limits restore both readings");
             var area = new System.Drawing.Rectangle(-1920, 0, 1920, 1040);
             Check(Desktop.Fit(area, -1850, 700, 420, 236).X == -1850 && Desktop.Fit(area, 600, 1030, 420, 236).Y == 804, "Window is recoverable across multi-monitor coordinate spaces");
             var saved = new Preferences
@@ -77,8 +107,8 @@ namespace Clockwork
             var loaded = Preferences.Load();
             Check(loaded.Theme == "aether" && loaded.Size == 125 && !loaded.Pinned && loaded.X == -590 && loaded.Y == 233, "Theme, size, pin and placement round-trip");
             Check(!loaded.SaturdayGoal, "A new installation follows the account's reset");
-            File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "UsageMeter.settings.json"), "{\"Theme\":\"brass\",\"Size\":100}");
-            Check(Preferences.Load().SaturdayGoal, "Older saved settings preserve the Saturday goal");
+            File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "GaugesConceptV4.settings.json"), "{\"Theme\":\"brass\",\"Size\":100}");
+            Check(!Preferences.Load().SaturdayGoal, "Unspecified goals follow provider resets");
         }
 
         private static void PaceChecks()
@@ -146,23 +176,23 @@ namespace Clockwork
         private static void Preview(string directory, BitmapSource[] skins)
         {
             Directory.CreateDirectory(directory);
-            const int columns = 2, cellWidth = 420, rowHeight = 266, margin = 16, header = 44;
+            const int columns = 2, cellWidth = 680, rowHeight = 254, margin = 16, header = 44;
             int w = columns * cellWidth + margin * 2;
             int h = header + ((skins.Length + columns - 1) / columns) * rowHeight + margin * 2 + 17;
             var drawing = new DrawingVisual();
             using (var dc = drawing.RenderOpen())
             {
                 dc.DrawRectangle(Skin.Brush(Color.FromRgb(25, 30, 31)), null, new Rect(0, 0, w, h));
-                dc.DrawText(Label("Steam Punk Usage Gauges", "Georgia", 25, Color.FromRgb(242, 223, 178)), new Point(margin + 10, margin));
+                dc.DrawText(Label("Steam Punk Usage Gauges  ·  Concept V4", "Georgia", 25, Color.FromRgb(242, 223, 178)), new Point(margin + 10, margin));
                 for (int i = 0; i < skins.Length; i++)
                 {
                     var skin = Skin.AllSkins[i];
                     int x = margin + (i % columns) * cellWidth + 10;
                     int y = header + margin + (i / columns) * rowHeight;
-                    dc.DrawImage(skins[i], new Rect(x, y, 400, 225));
-                    dc.DrawText(Label(skin.Name, "Georgia", 16, skin.Ink), new Point(x, y + 232));
+                    dc.DrawImage(skins[i], new Rect(x, y, 660, 660.0 * skins[i].PixelHeight / skins[i].PixelWidth));
+                    dc.DrawText(Label(skin.Name, "Georgia", 16, skin.Ink), new Point(x, y + 209));
                     var model = Label(skin.Model, "Segoe UI", 11, skin.Muted);
-                    dc.DrawText(model, new Point(x + 400 - model.Width, y + 236));
+                    dc.DrawText(model, new Point(x + 660 - model.Width, y + 213));
                 }
 
                 dc.DrawText(Label("Sample weekly usage", "Segoe UI", 10, Color.FromRgb(167, 176, 171)), new Point(16, h - 18));
@@ -170,26 +200,188 @@ namespace Clockwork
 
             var sheet = new RenderTargetBitmap(w * 2, h * 2, 192, 192, PixelFormats.Pbgra32);
             sheet.Render(drawing);
-            Save(sheet, Path.Combine(directory, "UsageMeter-Skins.png"));
-            Save(skins[0], Path.Combine(directory, "Brassworks.png"));
+            Save(sheet, Path.Combine(directory, "Concept-V4-Skins.png"));
+            Save(skins[0], Path.Combine(directory, "Concept-V4-Brass.png"));
         }
 
-        private static void DemoFrames(string directory, Widget widget, DateTimeOffset now)
+        private static void GeminiChecks()
         {
-            var demo = new Reading
+            var now = new DateTimeOffset(2026, 6, 12, 18, 0, 0, TimeSpan.Zero);
+            const string report = @"{'status':'SUCCESS','command':{'data':{'groups':[
+                {'buckets':[{'id':'3p-weekly','remaining_fraction':0.53},{'id':'3p-5h','remaining_fraction':1}]},
+                {'buckets':[{'id':'gemini-5h','remaining_fraction':0.75,'reset_time':'2026-06-12T21:00:00Z'},
+                {'id':'gemini-weekly','remaining_fraction':0.6137,'reset_time':'2026-06-15T18:00:00Z'}]}]}}}";
+            string json = report.Replace('\'', '"');
+            var read = GeminiUsage.Parse(json, now);
+            Check(read.All.Used == 38.63m && read.Session.Used == 25 && read.All.Reset == now.AddDays(3) &&
+                read.ResetCount == null && read.Fable == null, "Use only the shared Gemini group, keeping full precision");
+            var gemini = GaugePlan.Default().Items.First(x => x.Id == "gemini");
+            var testSource = new UsageSource("Gemini", null);
+            testSource.Sample(read);
+            var pace = new GaugeView(gemini, testSource, now, true).Pace;
+            Check(pace.Checkpoints[7] == read.All.Reset, "Gemini ignores Claude's Saturday goal");
+            var empty = GeminiUsage.Parse(json.Replace("0.6137","0"), now);
+            Check(empty.All.Used == 100, "Zero remaining is 100 percent used");
+            var fresh = GeminiUsage.Parse(json.Replace("0.6137","1").Replace("2026-06-15T18:00:00Z","1970-01-01T00:00:00Z"), now);
+            testSource.Sample(fresh);
+            Check(fresh.All.Used == 0 && !fresh.All.Reset.HasValue && new GaugeView(gemini, testSource, now, false).Pace == null,
+                "The epoch is not a real reset or pacing schedule");
+            foreach (var bad in new[] { json.Replace("gemini-weekly","other-weekly"), json.Replace("SUCCESS","FAILURE"),
+                json.Replace("0.6137","null"), json.Replace("0.6137","1.2"), json.Replace("0.6137","-0.1"),
+                json.Replace("3p-weekly","gemini-weekly"), json.Replace("2026-06-15","2026-06-11"), "broken" })
             {
-                All = new Allowance { Name = "All models", Reset = now.AddDays(3.5) },
-                Fable = new Allowance { Name = "Fable", Reset = now.AddDays(3.5), Used = 44m },
-                AsOf = now
-            };
-            var frames = Directory.CreateDirectory(Path.Combine(directory, "demo-frames"));
-            widget.ChooseSkin(Skin.Find("brass"));
-            for (int i = 0; i <= 24; i++)
-            {
-                demo.All.Used = 32m + 1.5m * i;
-                widget.ShowSample(demo, now);
-                Save(Render(widget.Face, 1.5), Path.Combine(frames.FullName, i.ToString("00") + ".png"));
+                bool rejected = false;
+                try { GeminiUsage.Parse(bad, now); } catch (UsageProblem ex) { rejected = ex.ClearReading && !ex.Detail.Contains(bad); }
+                Check(rejected, "No fallback to other models, stale weeks, invalid data or diagnostic output");
             }
+            var local = new GeminiSnapshot { Remaining = 0, CheckedUtc = now.ToUnixTimeSeconds(), ResetUtc = now.AddMinutes(5).ToUnixTimeSeconds() };
+            Check(local.ReadingAt(now).All.Used == 100 && local.ReadingAt(now.AddMinutes(5)) == null, "Manual readings expire exactly at reset");
+            local.Remaining = null;
+            Check(local.ReadingAt(now) == null, "A missing local percentage is not zero");
+            local.Remaining = 0;
+            var source = new UsageSource("Gemini", null);
+            source.Sample(local.ReadingAt(now));
+            Check(!source.Ready(now, false) && !source.Ready(now, true) && source.Status(now).Contains("Manual"), "Local mode cannot start a command");
+            Check(new Preferences().Gemini == null && !new Preferences().GeminiAuto, "A fresh copy is offline for Google and has no personal reading");
+            using (var fakeCli = new MemoryStream(new byte[] { 17, 28 }))
+                Check(!GeminiUsage.MatchesRelease(fakeCli), "An unrecognized executable never passes the Google CLI pin");
+            string folder = Path.Combine(Path.GetTempPath(), "Gauges-Test-" + Guid.NewGuid().ToString("N"));
+            var exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
+            var before = Environment.GetEnvironmentVariable("USERPROFILE");
+            try
+            {
+                var child = GeminiUsage.Command(exe, "--gemini-fixture", folder);
+                Check(child.EnvironmentVariables["USERPROFILE"] == folder && child.EnvironmentVariables["HOME"] == folder &&
+                    child.WorkingDirectory == Path.Combine(folder, "work") && !child.UseShellExecute &&
+                    child.EnvironmentVariables["TMP"] == Path.Combine(folder, "temp") &&
+                    Environment.GetEnvironmentVariable("USERPROFILE") == before,
+                    "A separate home and workspace are limited to the Google child");
+                Check(child.EnvironmentVariables["APPDATA"].StartsWith(folder) && child.EnvironmentVariables["LOCALAPPDATA"].StartsWith(folder) &&
+                    !child.EnvironmentVariables.ContainsKey("GOOGLE_API_KEY") && !child.EnvironmentVariables.ContainsKey("GOOGLE_APPLICATION_CREDENTIALS"),
+                    "The Google child has dedicated application data and no inherited Google API credentials");
+                int calls = 0;
+                var overPipe = GeminiUsage.CheckQuota(delegate(string arg) {
+                    calls++;
+                    if (arg == "mcp list") return "No MCP servers configured.\r\n";
+                    if (arg == "plugin list") return "No plugins installed.\r\n";
+                    if (arg != "usage --json") throw new Exception("Unexpected Google CLI command");
+                    return GeminiUsage.Run(child, CancellationToken.None);
+                });
+                Check(calls == 3 && overPipe.All.Used == 100 && overPipe.Session == null && overPipe.All.Reset.HasValue,
+                    "Only a clean preflight can read the simulated account report");
+                foreach (var bad in new[] { "mcp list", "plugin list" })
+                {
+                    bool stopped = false, queried = false;
+                    try
+                    {
+                        GeminiUsage.CheckQuota(delegate(string arg) {
+                            if (arg == bad) return "unexpected entry";
+                            if (arg == "usage --json") queried = true;
+                            return arg == "mcp list" ? "No MCP servers configured." : "No plugins installed.";
+                        });
+                    }
+                    catch (UsageProblem problem) { stopped = problem.ClearReading; }
+                    Check(stopped && !queried, "Unexpected integration prevents a quota request");
+                }
+                Directory.CreateDirectory(Path.Combine(folder, "work", ".agents"));
+                bool rejected = false;
+                try { GeminiUsage.Command(exe, "--gemini-fixture", folder); }
+                catch (UsageProblem) { rejected = true; }
+                Check(rejected, "Workspace customizations stop the Google CLI before it starts");
+            }
+            finally
+            {
+                foreach (var name in new[] { @"work\.agents", "work", "temp", @"AppData\Local", @"AppData\Roaming", "AppData", @".gemini\config", ".gemini", "" })
+                {
+                    var directory = Path.Combine(folder, name);
+                    if (Directory.Exists(directory)) Directory.Delete(directory, false);
+                }
+            }
+            bool cancelled = false;
+            try { GeminiUsage.Run(null, new CancellationToken(true)); }
+            catch (OperationCanceledException) { cancelled = true; }
+            Check(cancelled, "A cancelled refresh cannot start a Google client");
+        }
+
+        private static Reading CodexData(string json, DateTimeOffset now)
+        {
+            return CodexUsage.Parse(new JavaScriptSerializer().DeserializeObject(json.Replace('\'', '"')), now);
+        }
+
+        private static void CodexChecks()
+        {
+            var now = DateTimeOffset.FromUnixTimeSeconds(1781000000);
+            var r = CodexData(@"{'rateLimits':{'primary':{'usedPercent':99,'windowDurationMins':10080}},
+                'rateLimitsByLimitId':{'codex':{'primary':{'windowDurationMins':300,'usedPercent':0,'resetsAt':1781010000},
+                'secondary':{'windowDurationMins':10080,'usedPercent':46,'resetsAt':1781200000}}},
+                'rateLimitResetCredits':{'availableCount':3,'credits':[{'status':'available','expiresAt':1781011111},
+                {'status':'redeemed','expiresAt':1781000002}]}}", now);
+            Check(r.All.Used == 46 && r.Session.Used == 0 && r.All.Reset == DateTimeOffset.FromUnixTimeSeconds(1781200000), "Codex bucket, Unix seconds and zero consumption");
+            Check(Display.ResetCount(r, now) == 3 && r.NextResetExpiry == DateTimeOffset.FromUnixTimeSeconds(1781011111), "The available count wins over partially returned rows");
+            Check(!Display.ResetCount(r, now.AddMinutes(13)).HasValue, "A stale reset count is hidden");
+            r.NextResetExpiry = now.AddMinutes(1);
+            Check(Display.ResetCount(r, now.AddMinutes(1)) == null, "Expired resets await a fresh count");
+            var reverse = CodexData(@"{'rateLimits':{'primary':{'usedPercent':64,'windowDurationMins':10080},
+                'secondary':{'windowDurationMins':300,'usedPercent':1}},'rateLimitResetCredits':{'availableCount':0,'credits':[]}}", now);
+            Check(reverse.All.Used == 64 && reverse.Session.Used == 1 && !reverse.All.Reset.HasValue, "Durations determine roles even when reversed");
+            Check(Display.ResetCount(reverse, now) == 0 && Display.ResetDetail(reverse, now).StartsWith("No Codex"), "Zero is explicit");
+            var shortOnly = CodexData(@"{'rateLimits':{'primary':{'windowDurationMins':300,'usedPercent':17},
+                'secondary':{'windowDurationMins':10080,'usedPercent':null},'credits':{'balance':'900'}}}", now);
+            Check(shortOnly.All == null && shortOnly.Session.Used == 17 && !Display.ResetCount(shortOnly, now).HasValue, "No invented weekly limit or reset count from other credits");
+            var without = CodexData(@"{'rateLimitResetCredits':{'availableCount':1,'credits':null}}", now);
+            Check(without.ResetCount == 1 && without.All == null, "Counts work without details or usage");
+            Check(Display.ResetDetail(without, now) == "1 Codex reset available.", "A lone reset with no expiry makes no date claim");
+            var single = CodexData(@"{'rateLimitResetCredits':{'availableCount':1,'credits':[
+                {'status':'available','expiresAt':1781003000},{'status':'redeeming','expiresAt':1781001000}]}}", now);
+            Check(single.NextResetExpiry == now.AddSeconds(3000) && Display.ResetDetail(single, now).Contains("Expires "), "One usable reset shows its own expiry");
+            var group = CodexData(@"{'rateLimitResetCredits':{'availableCount':4,'credits':[
+                {'status':'available','expiresAt':1781003000},{'status':'available','expiresAt':1781002000},
+                {'status':'available','expiresAt':null}]}}", now);
+            Check(group.NextResetExpiry == now.AddSeconds(2000) && Display.ResetCount(group,now)==4, "Use the earliest known expiry, independent of order");
+            Check(Display.Countdown(now.AddDays(2).AddHours(3), now) == "2d 3h" &&
+                Display.Countdown(now.AddSeconds(1), now) == "1m", "Week and near-reset countdowns");
+            bool rejected = false;
+            try { CodexData(@"{'rateLimits':{'limitId':'codex_other','secondary':{'windowDurationMins':10080,'usedPercent':25}}}", now); }
+            catch (UsageProblem p) { rejected = p.ClearReading; }
+            Check(rejected, "An unrelated allowance does not stand in for Codex");
+            var cxTest = new UsageSource("Codex", null);
+            cxTest.Sample(r);
+            var goals = new GaugeView(GaugePlan.Default().Items.First(x => x.Id == "codex"), cxTest, now, true).Pace;
+            Check(goals.Checkpoints[7] == r.All.Reset, "Claude's schedule cannot override Codex");
+            Check(!r.Session.Expired(now) && r.Session.Expired(now.AddSeconds(10000)), "Session expires independently");
+            var claude = Parse(@"{'five_hour':{'utilization':5.7},'seven_day':{'utilization':50}}".Replace('\'','"'));
+            Check(claude.Session.Used == 5.7m && claude.All.Used == 50, "Claude reports the short allowance separately");
+            Check(Display.ResetDetail(r,now).Contains(r.NextResetExpiry.Value.ToLocalTime().ToString("t")), "Reset expiry includes the time of day");
+            var start = new ProcessStartInfo {
+                FileName = System.Reflection.Assembly.GetExecutingAssembly().Location, Arguments = "--fixture",
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true,
+                RedirectStandardError = true, RedirectStandardOutput = true
+            };
+            var overPipe = CodexUsage.Read(start, CancellationToken.None);
+            Check(overPipe.All.Used == 41 && overPipe.ResetCount == 1 && overPipe.Session == null, "Codex protocol handshake and count-only reply");
+            var source = new UsageSource("Test", delegate(CancellationToken token) { return overPipe; });
+            source.Refresh(CancellationToken.None).GetAwaiter().GetResult();
+            Check(source.Latest == overPipe && !source.Checking && !source.Ready(DateTimeOffset.UtcNow, true), "Refresh is rate limited independently");
+            var failing = new UsageSource("Test", delegate(CancellationToken token) { throw new UsageProblem("Signed out", "Sign in again.", true); });
+            failing.Sample(overPipe);
+            failing.Refresh(CancellationToken.None).GetAwaiter().GetResult();
+            Check(failing.Latest == null && source.Latest == overPipe, "Sign-out clears only the affected provider");
+        }
+
+        private static int FixtureServer()
+        {
+            // A real redirected-pipe round trip. No credentials or network requests.
+            var parser = new JavaScriptSerializer();
+            Func<string> request = delegate {
+                var payload = parser.DeserializeObject(Console.ReadLine());
+                return UsageReport.Field(payload, "method") as string;
+            };
+            if (request() != "initialize") return 2;
+            Console.WriteLine("{\"id\":1,\"result\":{}}");
+            if (request() != "initialized" || request() != "account/rateLimits/read") return 3;
+            Console.WriteLine("{\"method\":\"account/rateLimits/updated\",\"params\":{}}");
+            Console.WriteLine("{\"id\":2,\"result\":{\"rateLimitsByLimitId\":{\"codex\":{\"primary\":{\"usedPercent\":41,\"windowDurationMins\":10080}}},\"rateLimitResetCredits\":{\"availableCount\":1}}}");
+            return 0;
         }
 
         private static bool PegAt(InstrumentFace face, Button peg, DialSeat seat, double percent)
@@ -202,6 +394,195 @@ namespace Clockwork
             while (hit != null && hit != peg)
                 hit = VisualTreeHelper.GetParent(hit);
             return (center - expected).Length < .1 && hit == peg;
+        }
+
+        private static void ServiceChecks()
+        {
+            var now = DateTimeOffset.UtcNow;
+            var extra = new GaugeSpec { Id = "local-test", Name = "Studio", Main = true, Compact = false,
+                Limit = 250, Amount = 50, Remaining = true, UpdatedUtc = now.ToUnixTimeSeconds() };
+            var saved = new Preferences();
+            saved.Layout.Items.Insert(1, extra);
+            saved.Layout.MainColumns = 2;
+            saved.Layout.Items[0].Compact = false;
+            saved.GeminiAuto = true;
+            Check(saved.Save(), "Save custom layouts");
+            var loaded = Preferences.Load();
+            Check(loaded.Layout.Items.Count == 5 && loaded.Layout.Items[1].Id == extra.Id && loaded.GeminiAuto &&
+                loaded.Layout.MainColumns == 2 && loaded.Layout.Visible(true).Length == 2, "Both layout selections, order, columns and Google mode survive a restart");
+            var reading = LocalUsage.Manual(loaded.Layout.Items[1]);
+            Check(reading.All.Used == 80 && !reading.All.Reset.HasValue, "Convert remaining credits to used without inventing a reset");
+            var corrupted = loaded.Layout;
+            corrupted.Items.Add(extra);
+            corrupted.Items.Add(null);
+            corrupted.MainColumns = 0;
+            foreach (var g in corrupted.Items.Where(i => i != null)) g.Main = g.Compact = false;
+            var safe = GaugePlan.Normalize(corrupted);
+            Check(safe.MainColumns > 0 && safe.Items.Count == 5 && safe.Visible(true).Length == 1 && safe.Visible(false).Length == 1,
+                "Bad settings cannot hide the entire instrument or create duplicate dials");
+            Check(!GaugePlan.ValidName("") && !GaugePlan.ValidName("bad\nlabel") && GaugePlan.ValidName("Studio 2"), "Short labels remain legible");
+            var future = now.AddDays(4).ToString("o", CultureInfo.InvariantCulture);
+            var data = LocalUsage.Parse("Studio", "{\"remaining\":3,\"limit\":4,\"resetsAt\":\"" + future + "\"}", now, now);
+            Check(data.All.Used == 25 && data.All.Reset == now.AddDays(4), "JSON remaining and a zoned weekly reset");
+            foreach (string body in new[] { "{}", "{\"used\":-1,\"limit\":20}", "{\"used\":21,\"limit\":20}",
+                "{\"used\":null,\"limit\":100}", "{\"used\":1,\"limit\":0}", "{\"used\":1,\"remaining\":2,\"limit\":3}",
+                "{\"used\":false,\"limit\":10}", "{\"used\":23,\"limit\":99,\"resetsAt\":\"2020-12-10T12:00:00Z\"}" })
+            {
+                bool rejected = false;
+                try { LocalUsage.Parse("Studio", body, now, now); } catch (UsageProblem) { rejected = true; }
+                Check(rejected, "Reject invalid amounts and expired windows");
+            }
+            Check(!LocalUsage.LocalFile(@"\\not-local\usage.json") && !LocalUsage.LocalFile("https://example.invalid/usage.json") &&
+                !LocalUsage.LocalFile(@"C:\test.cmd") && !LocalUsage.LocalFile(@"C:\test:secret.json"), "Accept only local JSON reports");
+            var file = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "service-test.json");
+            extra.FileName = file;
+            var provider = extra.CreateSource(saved, now);
+            try
+            {
+                File.WriteAllText(file, "{\"used\":0,\"limit\":40}");
+                provider.Refresh(CancellationToken.None).GetAwaiter().GetResult();
+                Check(provider.Problem == null && provider.Latest.All.Used == 0 && provider.Ready(now.AddSeconds(80), false), "Local file imports zero and refreshes every minute");
+                File.WriteAllText(file, "{\"used\":29,\"limit\":40}");
+                provider.Refresh(CancellationToken.None).GetAwaiter().GetResult();
+                Check(provider.Latest.All.Used == 72.5m, "Changes in a linked file update the live source");
+                File.WriteAllText(file, "invalid");
+                provider.Refresh(CancellationToken.None).GetAwaiter().GetResult();
+                Check(provider.Latest == null && provider.Problem != null, "Broken file clears stale usage");
+            }
+            finally { if (File.Exists(file)) File.Delete(file); }
+            provider.Refresh(CancellationToken.None).GetAwaiter().GetResult();
+            Check(provider.Latest == null && provider.Problem != null, "Missing reports fail without fabricated values");
+        }
+
+        private static FrameworkElement ArrangePanel(Window window)
+        {
+            var content = (FrameworkElement)window.Content;
+            content.Measure(new Size(window.Width, 1200));
+            content.Arrange(new Rect(0, 0, window.Width, content.DesiredSize.Height));
+            content.UpdateLayout();
+            return content;
+        }
+
+        private static T FindControl<T>(DependencyObject root, string label) where T : DependencyObject
+        {
+            if (root is T && AutomationProperties.GetName(root) == label) return (T)root;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var match = FindControl<T>(VisualTreeHelper.GetChild(root, i), label);
+                if (match != null) return match;
+            }
+            return null;
+        }
+
+        private static void LayoutChecks(Widget widget, Reading claude, Reading codex, Reading gemini, DateTimeOffset now, string directory)
+        {
+            var face = widget.Instrument;
+            var plan = GaugePlan.Default();
+            Check(widget.ActiveSources == 3 && face.Count == 4, "Fable shares Claude's connection");
+            var editor = new ServicesWindow(widget, face.Skin, plan, false, true);
+            var panel = ArrangePanel(editor);
+            Check(panel.ActualHeight > 320 && editor.Plan != plan, "Edit a draft in the services window");
+            if (directory != null) Save(Render(panel, 2), Path.Combine(directory, "Concept-V4-Services.png"));
+            var form = new ServiceEditor(widget, face.Skin, editor.Plan, null);
+            var formRoot = ArrangePanel(form);
+            if (directory != null) Save(Render(formRoot, 2), Path.Combine(directory, "Concept-V4-Add.png"));
+            FindControl<ComboBox>(formRoot, "Usage source").SelectedIndex = 1;
+            ArrangePanel(form);
+            Check(FindControl<TextBox>(formRoot, "Usage JSON path").IsReadOnly &&
+                FindControl<Button>(formRoot, "Browse...") != null, "Choose a local usage file");
+            form.Close();
+            Action<string> click = label => {
+                var button = FindControl<ButtonBase>(ArrangePanel(editor), label);
+                Check(button != null && button.IsEnabled, "Service control " + label);
+                button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            };
+            click("Edit compact layout");
+            click("Show only Codex");
+            click("Show Codex");
+            Check(editor.Compact && editor.Plan.Visible(true).Single().Id == "codex" &&
+                editor.Plan.Visible(false).Length == 4, "Protect final dial and keep Main unchanged");
+            click("Show Fable");
+            click("Move Codex up");
+            Check(editor.Plan.Visible(true).First().Id == "codex" && editor.Plan.Visible(false)[1].Id == "codex",
+                "A new order applies to both layouts");
+            click("Show all");
+            FindControl<ComboBox>(ArrangePanel(editor), "Maximum dials per row").SelectedIndex = 1;
+            click("Edit main layout");
+            Check(editor.Plan.Visible(true).Length == 4 && editor.Plan.CompactColumns == 2 &&
+                editor.Plan.MainColumns == 4, "Each layout keeps a separate row width");
+            click("Cancel");
+            Check(plan.Visible(true).Length == 3 && plan.Items[1].Id == "fable" && plan.CompactColumns == 4,
+                "Cancelling leaves live services unchanged");
+            foreach (var g in plan.Items) g.Compact = g.Id == "gemini";
+            widget.ApplyLayout(plan, true);
+            widget.ShowSample(claude, now, codex, gemini);
+            foreach (var skin in Skin.AllSkins)
+            {
+                widget.ChooseSkin(skin);
+                widget.UpdateLayout();
+                Check(face.Count == 1 && widget.ActiveSources == 1 && !face.Resets.IsVisible &&
+                    face["gemini"].Dial.Used == 24.6m && face["gemini"].Plate.IsVisible && face.Options.IsVisible && face.Refresh.IsVisible,
+                    "One active source and a complete single dial");
+                Check(PegAt(face, face["gemini"].Peg, face["gemini"].Seat, 25), "Single peg tracks the chosen service");
+                if (directory != null) Save(Render(widget.Face, 2), Path.Combine(directory, "Solo-" + skin.Id + ".png"));
+            }
+            widget.ChooseSkin(Skin.Find("deco"));
+            widget.ToggleCompact();
+            widget.ShowSample(claude, now, codex, gemini);
+            Check(face.Count == 4 && widget.ActiveSources == 3 && face["codex"].Dial.Used == 56m, "Switching back restores original service positions");
+            for (int mask = 1; mask < 16; mask++)
+            {
+                int index = 0;
+                foreach (var g in plan.Items) g.Main = (mask & (1 << index++)) != 0;
+                widget.ApplyLayout(plan, false);
+                widget.ShowSample(claude, now, codex, gemini);
+                widget.UpdateLayout();
+                Check(widget.ActiveSources == plan.Visible(false).Select(s => s.SourceId).Distinct().Count() &&
+                    face.Count == plan.Visible(false).Length && face.Resets.IsVisible == face.Contains("codex"),
+                    "Each nonempty subset connects just its sources and the relevant hardware");
+                foreach (var spec in widget.Active)
+                {
+                    var slot = face[spec.Id];
+                    var datum = widget.Views(now).First(v => v.Spec.Id == spec.Id);
+                    Check(slot.Dial.Used == datum.Quota.Used && PegAt(face, slot.Peg, slot.Seat, (double)datum.Pace.Used),
+                        "A mounted gauge keeps its value and hit target in every position");
+                }
+                if (mask == 9 && directory != null) Save(Render(widget.Face, 2), Path.Combine(directory, "Concept-V4-Pair.png"));
+            }
+            plan.Items.Reverse();
+            plan.MainColumns = 2;
+            widget.ApplyLayout(plan, false);
+            widget.UpdateLayout();
+            Check(face["gemini"].Seat.X < face["codex"].Seat.X && face["claude"].Seat.Y > face["codex"].Seat.Y &&
+                face["claude"].Dial.Used == 32 && face["fable"].Dial.Used == 81.4m, "Two-row layout preserves identities in reverse order");
+            if (directory != null) Save(Render(widget.Face, 2), Path.Combine(directory, "Concept-V4-Square.png"));
+            var extra = new GaugeSpec { Id = "local-sample", Name = "Studio", Amount = 288, Limit = 600, Main = true,
+                UpdatedUtc = now.ToUnixTimeSeconds(), ResetUtc = now.AddDays(3).ToUnixTimeSeconds() };
+            plan.Items.Reverse();
+            plan.Items.Add(extra);
+            plan.MainColumns = 4;
+            widget.ApplyLayout(plan, false);
+            widget.UpdateLayout();
+            Check(face.Count == 5 && widget.ActiveSources == 4 && face[extra.Id].Dial.Used == 48 && face.Root.Height == 540 &&
+                PegAt(face, face[extra.Id].Peg, face[extra.Id].Seat, 400.0/7), "Add a fifth custom service with its own weekly schedule");
+            if (directory != null) Save(Render(widget.Face, 2), Path.Combine(directory, "Concept-V4-Five.png"));
+            face[extra.Id].Peg.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Check(widget.OwnedWindows.OfType<PaceWindow>().Single().IsVisible, "Custom services open the shared details view");
+            foreach (var g in plan.Items) g.Main = g.Custom;
+            widget.ApplyLayout(plan, false);
+            widget.UpdateLayout();
+            Check(widget.ActiveSources == 1 && face.Count == 1 && !face.Resets.IsVisible && !widget.OwnedWindows.OfType<PaceWindow>().Any(),
+                "Custom-only mode stops all built-in clients and closes stale detail panels");
+            var custom = widget.Views(now).Single();
+            var updated = extra.Copy();
+            updated.ResetUtc = null;
+            custom.Source.Sample(LocalUsage.Manual(updated));
+            face.SetReading(widget.Views(now), now, false);
+            Check(face[extra.Id].Dial.NoWeeklyReset && face[extra.Id].Dial.Used == 48 && !face[extra.Id].Peg.IsVisible,
+                "Removing a reset with usage unchanged updates the caption and removes the pace peg");
+            widget.OpenPace();
+            Check(widget.OwnedWindows.OfType<PaceWindow>().Single().IsVisible, "Custom-only usage needs no Codex or Claude source");
+            widget.ApplyLayout(GaugePlan.Default(), false);
         }
 
         private static void WindowChecks(string directory)
@@ -236,7 +617,18 @@ namespace Clockwork
                 },
                 AsOf = now
             };
-            widget.ShowSample(sample, now);
+            sample.Session = new Allowance { Used = 12, Name = "Claude", Reset = now.AddMinutes(87) };
+            var cx = new Reading {
+                All = new Allowance { Used = 56, Name = "Codex", Reset = now.AddDays(4) },
+                Session = new Allowance { Used = 38, Name = "Codex", Reset = now.AddMinutes(136) },
+                ResetCount = 2, AsOf = now, NextResetExpiry = now.AddDays(9)
+            };
+            var gm = new Reading {
+                All = new Allowance { Used = 24.6m, Name = "Gemini", Reset = now.AddDays(5).AddHours(6) },
+                Session = new Allowance { Used = 17, Name = "Gemini", Reset = now.AddMinutes(98) },
+                AsOf = now
+            };
+            widget.ShowSample(sample, now, cx, gm);
             var face = widget.Instrument;
             var frames = new BitmapSource[Skin.AllSkins.Length];
             for (int i = 0; i < frames.Length; i++)
@@ -247,16 +639,22 @@ namespace Clockwork
                 {
                 }), DispatcherPriority.ApplicationIdle);
                 Check(face.Skin == Skin.AllSkins[i], "Registered full housing is mounted");
-                Check(Math.Abs(face.All.Needle - 32) < .001 && Math.Abs(face.Fable.Needle - 81.4) < .001, "Each analog hand shows the percentage used");
-                Check(AutomationProperties.GetName(face.All).Contains("32% used") && face.All.ToolTip.ToString().Contains("under pace") &&
-                    face.Fable.ToolTip.ToString().Contains("over pace"), "Accessible values and tooltips match the usage comparison");
-                Check(PegAt(face, face.AllPeg, face.Skin.Left, 500.0 / 7) && PegAt(face, face.FablePeg, face.Skin.Right, 500.0 / 7),
+                Check(Math.Abs(face["claude"].Dial.Needle - 32) < .001 && Math.Abs(face["fable"].Dial.Needle - 81.4) < .001, "Each analog hand shows the percentage used");
+                Check(AutomationProperties.GetName(face["claude"].Dial).Contains("32% used") && face["claude"].Dial.ToolTip.ToString().Contains("under pace") &&
+                    face["fable"].Dial.ToolTip.ToString().Contains("over pace"), "Accessible values and tooltips match the usage comparison");
+                Check(PegAt(face, face["claude"].Peg, face.Skin.Left, 500.0 / 7) && PegAt(face, face["fable"].Peg, face.Skin.Right, 500.0 / 7),
                     "Both clickable pegs follow the reported Saturday reset");
                 var targetText = WeeklyPace.Percent(500m / 7, "0.00") + " used by now";
-                Check(face.AllPeg.ToolTip.ToString().Contains(targetText) && AutomationProperties.GetHelpText(face.FablePeg).Contains(targetText),
+                Check(face["claude"].Peg.ToolTip.ToString().Contains(targetText) && AutomationProperties.GetHelpText(face["fable"].Peg).Contains(targetText),
                     "The exact target is available on the pegs");
-                var baseCenter = new Point((face.Skin.Gear.X + face.Skin.Jewel.X) / 2, (face.Skin.Gear.Y + face.Skin.Jewel.Y) / 2);
-                Check(face.Root.InputHitTest(baseCenter) == face.Root.FindName("Housing"), "The bottom plate is bare housing");
+                Check(face["claude"].Plate.ToolTip.ToString().Contains("12%") && face["codex"].Plate.ToolTip.ToString().Contains("38%"), "Session plates keep their readings separate");
+                Check(face["claude"].Plate.IsVisible && face["codex"].Plate.IsVisible && face.Resets.IsVisible, "The session plates and reset counter are visible");
+                Check(face["codex"].Dial.Used == 56 && PegAt(face, face["codex"].Peg, face["codex"].Seat, 300.0/7), "Codex has its own calibrated dial and pace peg");
+                Check(face["gemini"].Dial.Used == 24.6m && face["gemini"].Plate.IsVisible &&
+                    PegAt(face, face["gemini"].Peg, face["gemini"].Seat, 25), "Gemini has a separate weekly dial and clickable pace peg");
+                Check(face["gemini"].Plate.ToolTip.ToString().Contains("Neon") && face["gemini"].Plate.ToolTip.ToString().Contains("Resets "),
+                    "Antigravity shows the shared weekly reset, even when it also reports five hours");
+                Check(face.Resets.ToolTip.ToString().Contains("2 Codex resets"), "Counter reports available reset credits");
                 frames[i] = Render(widget.Face, 2);
                 byte[] pixel = new byte[4];
                 frames[i].CopyPixels(new Int32Rect(0, 0, 1, 1), pixel, 4, 0);
@@ -265,25 +663,29 @@ namespace Clockwork
 
             if (directory != null)
                 Preview(directory, frames);
+            widget.ShowSample(null, now, null, gm);
+            Check(face["gemini"].Dial.Used == 24.6m && !face["claude"].Dial.Used.HasValue && !face["codex"].Dial.Used.HasValue, "Gemini can run alone");
+            widget.ShowSample(sample, gm.All.Reset.Value, cx, gm);
+            Check(!face["gemini"].Dial.Used.HasValue && !face["gemini"].Peg.IsVisible, "Expired Google week clears its hand and peg");
             widget.ShowSample(sample, now.AddHours(12));
-            Check(PegAt(face, face.AllPeg, face.Skin.Left, 550.0 / 7) && PegAt(face, face.FablePeg, face.Skin.Right, 550.0 / 7) &&
-                face.All.Needle == 32 && face.Fable.Needle == 81.4, "The pegs advance between checkpoints without fresh usage");
+            Check(PegAt(face, face["claude"].Peg, face.Skin.Left, 550.0 / 7) && PegAt(face, face["fable"].Peg, face.Skin.Right, 550.0 / 7) &&
+                face["claude"].Dial.Needle == 32 && face["fable"].Dial.Needle == 81.4, "The pegs advance between checkpoints without fresh usage");
             widget.ShowSample(sample, now.AddDays(2));
-            Check(PegAt(face, face.AllPeg, face.Skin.Left, 0) && PegAt(face, face.FablePeg, face.Skin.Right, 0) &&
-                !face.All.Used.HasValue && !face.Fable.Used.HasValue, "Both known pegs return to zero while the readings expire");
+            Check(PegAt(face, face["claude"].Peg, face.Skin.Left, 0) && PegAt(face, face["fable"].Peg, face.Skin.Right, 0) &&
+                !face["claude"].Dial.Used.HasValue && !face["fable"].Dial.Used.HasValue, "Both known pegs return to zero while the readings expire");
             widget.ShowSample(null, now);
-            Check(face.AllPeg.Visibility == Visibility.Hidden && face.FablePeg.Visibility == Visibility.Hidden, "An unknown account schedule does not display a fictitious peg");
+            Check(face["claude"].Peg.Visibility == Visibility.Hidden && face["fable"].Peg.Visibility == Visibility.Hidden, "An unknown account schedule does not display a fictitious peg");
             widget.ChooseSchedule(true);
-            Check(PegAt(face, face.AllPeg, face.Skin.Left, 71.4) && face.FablePeg.IsVisible, "The optional Saturday schedule works before a reading arrives");
+            Check(PegAt(face, face["claude"].Peg, face.Skin.Left, 71.4) && face["fable"].Peg.IsVisible, "The optional Saturday schedule works before a reading arrives");
             widget.ChooseSchedule(false);
             sample.Fable.Reset = now.AddDays(5);
             widget.ShowSample(sample, now);
-            Check(PegAt(face, face.AllPeg, face.Skin.Left, 500.0 / 7) && PegAt(face, face.FablePeg, face.Skin.Right, 200.0 / 7), "Each peg follows its own account window");
+            Check(PegAt(face, face["claude"].Peg, face.Skin.Left, 500.0 / 7) && PegAt(face, face["fable"].Peg, face.Skin.Right, 200.0 / 7), "Each peg follows its own account window");
             sample.Fable.Reset = now.AddDays(2);
             widget.ShowSample(sample, now);
-            face.AllPeg.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            face["claude"].Peg.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             var fromLeft = widget.OwnedWindows.OfType<PaceWindow>().Single();
-            face.FablePeg.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            face["fable"].Peg.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             Check(fromLeft.IsVisible && widget.OwnedWindows.OfType<PaceWindow>().Single() == fromLeft, "Either peg opens the weekly schedule");
             fromLeft.Close();
             Check(Dial.Angle(0) == 142 && Dial.Angle(50) == 270 && Dial.Angle(100) == 398, "The needle sweeps a calibrated 256 degree scale");
@@ -304,7 +706,7 @@ namespace Clockwork
             };
             timer.Start();
             Dispatcher.PushFrame(settle);
-            Check(Math.Abs(moving.Needle - 100) < .01 && face.Fable.Used == 81.4m, "The updated hand settles independently at 100 percent used");
+            Check(Math.Abs(moving.Needle - 100) < .01 && face["fable"].Dial.Used == 81.4m, "The updated hand settles independently at 100 percent used");
             var overage = new Dial("Overage", false);
             overage.SetReading(new Allowance { Used = 103m }, "Reported usage");
             Check(overage.Needle == 100 && AutomationProperties.GetName(overage).Contains("103% used"), "The scale stops at 100 while preserving the source value");
@@ -315,20 +717,20 @@ namespace Clockwork
                 FableDetail = "No weekly Fable allowance."
             };
             widget.ShowSample(missing, now);
-            Check(!face.Fable.Used.HasValue && face.All.Used == 32m && face.FablePeg.Visibility == Visibility.Hidden && face.AllPeg.IsVisible,
+            Check(!face["fable"].Dial.Used.HasValue && face["claude"].Dial.Used == 32m && face["fable"].Peg.Visibility == Visibility.Hidden && face["claude"].Peg.IsVisible,
                 "A missing quota parks only its own needle and peg");
             sample.Fable.Reset = now.AddSeconds(-1);
             widget.ShowSample(sample, now);
-            Check(!face.Fable.Used.HasValue, "An expired window never presents an old needle as current");
+            Check(!face["fable"].Dial.Used.HasValue, "An expired window never presents an old needle as current");
             sample.Fable.Reset = now.AddDays(2);
             widget.ShowSample(sample, now);
             widget.OptionsForSize(80);
             widget.UpdateLayout();
-            Check(widget.Width == 384 && widget.Height == 216, "Compact instrument size");
+            Check(Math.Abs(widget.Width - face.Root.Width*.8) <= 1 && Math.Abs(widget.Height - 216) <= 1, "Compact instrument size");
             var menu = widget.CreateMenu(face.Options);
             menu.ApplyTemplate();
             bool before = widget.Topmost;
-            ((MenuItem)menu.Items[3]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            ((MenuItem)menu.Items[4]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Check(before != widget.Topmost, "Pin menu toggles");
             var gallery = new Gallery(widget, face.Skin, widget.ChooseSkin);
             Check(gallery.Cards.Children.Count == Skin.AllSkins.Length && gallery.Cards.Columns == 3 &&
@@ -339,20 +741,60 @@ namespace Clockwork
             int deco = Array.FindIndex(Skin.AllSkins, s => s.Id == "deco");
             ((Button)secondGallery.Cards.Children[deco]).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             Check(face.Skin.Id == "deco" && Skin.Find("deco") == face.Skin, "A new appearance can be selected and restored by its saved ID");
-            widget.ChooseSkin(Skin.Find("brass"));
+            widget.ChooseSkin(Skin.Find("deco"));
+            widget.OptionsForSize(100);
+            widget.ShowSample(sample, now, cx, gm);
+            widget.UpdateLayout();
+            face["gemini"].Peg.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            var googleDetails = widget.OwnedWindows.OfType<PaceWindow>().Single();
+            face["gemini"].Plate.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Check(googleDetails.IsVisible && widget.OwnedWindows.OfType<PaceWindow>().Single() == googleDetails, "Both Gemini controls open the same schedule");
+            googleDetails.Close();
+            face.Resets.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            var detail = widget.OwnedWindows.OfType<PaceWindow>().Single();
+            Check(detail.IsVisible && detail.Title == "Usage and resets", "Counter opens the read-only details window");
+            Check(PaceWindow.Reset(cx.All, now).Contains(cx.All.Reset.Value.ToLocalTime().ToString("t")), "Weekly table contains local reset hour and minute");
+            detail.Close();
+            var weeklyOnly = new Reading { All = cx.All, ResetCount = 0, AsOf = now };
+            widget.ShowSample(sample, now, weeklyOnly);
+            Check(face["codex"].Plate.ToolTip.ToString().Contains("weekly allowance") && face.Resets.ToolTip.ToString().StartsWith("No Codex"), "Weekly countdown fallback and explicit zero");
+            widget.ShowSample(null, now, cx);
+            Check(face["codex"].Dial.Used == 56 && !face["claude"].Dial.Used.HasValue && !face["fable"].Dial.Used.HasValue && face["codex"].Peg.IsVisible, "Codex works without Claude");
+            widget.ShowSample(sample, now, null);
+            Check(!face["codex"].Dial.Used.HasValue && face.Resets.ToolTip.ToString().Contains("not reported"), "No Codex account is not zero");
+            widget.ShowSample(sample, now, cx, gm);
+            widget.ToggleCompact();
+            widget.UpdateLayout();
+            Check(Math.Abs(widget.Width - 2 * face.Skin.Right.X) < 1, "Compact width fits three seats");
+            Check(!face.Contains("fable") && face["codex"].Dial.IsVisible &&
+                PegAt(face, face["codex"].Peg, face["codex"].Seat, 300.0/7) && PegAt(face, face["gemini"].Peg, face["gemini"].Seat, 25) &&
+                face["gemini"].Dial.IsVisible && face["gemini"].Plate.IsVisible, "Compact mode shows Claude, Codex and Gemini");
+            if (directory != null) Save(Render(widget.Face, 2), Path.Combine(directory, "Concept-V4-Compact.png"));
+            widget.ToggleCompact();
+            widget.UpdateLayout();
+            Check(face["fable"].Dial.IsVisible && face["codex"].Dial.Used == 56, "Restoring all four dials preserves independent data");
             var panel = new PaceWindow(widget, face.Skin);
-            panel.Update(new PaceTargets(sample, now, TimeZoneInfo.Local, false), sample, now, "Sample readings", false);
+            panel.Update(widget.Views(now), now, "Sample readings", "Sample readings", "gemini");
             var layout = (FrameworkElement)panel.Content;
-            layout.Measure(new Size(434, 800));
-            layout.Arrange(new Rect(0, 0, 434, layout.DesiredSize.Height));
+            layout.Measure(new Size(510, 850));
+            layout.Arrange(new Rect(0, 0, 510, layout.DesiredSize.Height));
             layout.UpdateLayout();
-            Check(layout.ActualHeight > 300 && layout.ActualHeight < 650, "The complete pace schedule fits its panel");
+            Check(layout.ActualHeight > 300 && layout.ActualHeight < 680, "The complete pace schedule fits its panel");
             if (directory != null)
             {
-                Save(Render(layout, 2), Path.Combine(directory, "UsageMeter-Weekly-Pace.png"));
-                DemoFrames(directory, widget, now);
+                Save(Render(layout, 2), Path.Combine(directory, "Concept-V4-Details.png"));
+                Save(Render(widget.Face, 2), Path.Combine(directory, "Concept-V4.png"));
             }
             panel.Close();
+            var settings = new GeminiWindow(widget, face.Skin, null, false);
+            var setup = (FrameworkElement)settings.Content;
+            setup.Measure(new Size(455, 820));
+            setup.Arrange(new Rect(0, 0, 455, setup.DesiredSize.Height));
+            setup.UpdateLayout();
+            Check(setup.ActualHeight > 200 && setup.ActualHeight < 660 && !settings.Automatic, "Gemini controls default to local readings and fit on screen");
+            if (directory != null) Save(Render(setup, 2), Path.Combine(directory, "Concept-V4-Gemini.png"));
+            settings.Close();
+            LayoutChecks(widget, sample, cx, gm, now, directory);
             widget.Close();
             app.Shutdown();
         }
@@ -362,14 +804,48 @@ namespace Clockwork
         {
             try
             {
+                if (args.Contains("--fixture")) return FixtureServer();
+                if (args.Contains("--gemini-fixture"))
+                {
+                    Console.Error.WriteLine("This diagnostic must stay off the dial.");
+                    Console.WriteLine("{\"status\":\"SUCCESS\",\"command\":{\"data\":{\"groups\":[{\"buckets\":[{\"id\":\"gemini-weekly\",\"remaining_fraction\":0,\"reset_time\":\"" +
+                        DateTimeOffset.UtcNow.AddHours(2).ToString("o") + "\"}]}]}}}");
+                    return 0;
+                }
                 ParserChecks();
+                CodexChecks();
+                GeminiChecks();
+                ServiceChecks();
                 PaceChecks();
                 if (args.Contains("--live"))
                 {
                     var live = ClaudeUsage.Read(CancellationToken.None);
                     Check((live.All != null && live.All.Reset.HasValue) || (live.Fable != null && live.Fable.Reset.HasValue),
                         "The signed-in account reports a weekly allowance and its reset");
-                    Console.WriteLine("Live weekly usage and reset verified.");
+                    Console.WriteLine("Claude live check passed. Overall {0}, Fable {1}, source {2}.",
+                        live.All == null ? "unavailable" : "present", live.Fable == null ? "unavailable" : "present",
+                        live.Cached ? "cached" : "fresh");
+                }
+                if (args.Contains("--live-codex"))
+                {
+                    try
+                    {
+                        var live = CodexUsage.Read(CancellationToken.None);
+                        Check(live.All != null || live.Session != null || live.ResetCount.HasValue, "Codex reported usage or a reset count");
+                        Console.WriteLine("Codex live check passed. Weekly limit {0}, five-hour limit {1}, reset count {2}.",
+                            live.All != null ? "present" : "unavailable", live.Session != null ? "present" : "unavailable",
+                            live.ResetCount.HasValue ? "present" : "unavailable");
+                    }
+                    catch (UsageProblem problem)
+                    {
+                        Console.Error.WriteLine(problem.Message + ". " + problem.Detail);
+                        return 1;
+                    }
+                    catch (Exception)
+                    {
+                        Console.Error.WriteLine("Could not read the Codex report. Check the local CLI installation and permissions.");
+                        return 1;
+                    }
                 }
 
                 int p = Array.IndexOf(args, "--preview");
