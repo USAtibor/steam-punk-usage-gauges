@@ -1,6 +1,7 @@
 param(
     [switch]$Verify,
     [switch]$Live,
+    [switch]$LiveCodex,
     [string]$PreviewDirectory,
     [string]$OutputPath
 )
@@ -20,11 +21,11 @@ foreach ($asset in $artwork) {
     $common += '/resource:' + $asset.FullName + ',Clockwork.' + $asset.Name
 }
 $sources = @(Get-ChildItem -LiteralPath (Join-Path $root 'src') -Filter '*.cs' | ForEach-Object FullName)
-$output = if ($OutputPath) { [IO.Path]::GetFullPath($OutputPath) } else { Join-Path $root 'SteamPunkUsageGauges.exe' }
+$output = if ($OutputPath) { [IO.Path]::GetFullPath($OutputPath) } else { Join-Path $root 'SteamPunkUsageGauges-ConceptV4.exe' }
 & $compiler @common @references /target:winexe /main:Clockwork.Program ('/out:' + $output) @sources
 if ($LASTEXITCODE -ne 0) { throw 'The widget did not compile.' }
 Write-Host "Built $output"
-if ($Verify -or $Live -or $PreviewDirectory) {
+if ($Verify -or $Live -or $LiveCodex -or $PreviewDirectory) {
     $testFolder = Join-Path ([System.IO.Path]::GetTempPath()) ('UsageMeter-check-' + [Guid]::NewGuid().ToString('N'))
     $null = New-Item -ItemType Directory -Path $testFolder
     $tests = Join-Path $testFolder 'MeterChecks.exe'
@@ -33,13 +34,14 @@ if ($Verify -or $Live -or $PreviewDirectory) {
         if ($LASTEXITCODE -ne 0) { throw 'The widget checks did not compile.' }
         $options = @()
         if ($Live) { $options += '--live' }
+        if ($LiveCodex) { $options += '--live-codex' }
         if ($PreviewDirectory) { $options += @('--preview', [IO.Path]::GetFullPath($PreviewDirectory)) }
         & $tests @options
         if ($LASTEXITCODE -ne 0) { throw 'A widget check failed.' }
     }
     finally {
         if (Test-Path -LiteralPath $tests) { Remove-Item -LiteralPath $tests }
-        $testPreferences = Join-Path $testFolder 'UsageMeter.settings.json'
+        $testPreferences = Join-Path $testFolder 'GaugesConceptV4.settings.json'
         if (Test-Path -LiteralPath $testPreferences) { Remove-Item -LiteralPath $testPreferences }
         [IO.Directory]::Delete($testFolder, $false)
     }
