@@ -1,42 +1,108 @@
 # Steam Punk Usage Gauges
 
-Track your weekly Claude Code usage with a pair of steampunk gauges on your Windows desktop. The left needle shows usage across all models. The right shows Fable usage when your plan reports it. Each colored peg marks an even pace for the week. If the needle passes the peg, you're using that allowance faster than planned.
+Track **Claude, Fable, Codex and Gemini** in one Windows desktop widget. Each needle shows how much of your weekly allowance you've used. The colored peg shows where you'd be at an even pace. When the needle passes the peg, you're spending faster than planned.
 
-**[Download Steam Punk Usage Gauges for Windows](https://github.com/USAtibor/steam-punk-usage-gauges/releases/download/v2.4.0-beta.1/SteamPunkUsageGauges-Windows.zip)** · Free · 2.4.0 Beta 1 · [See all eight designs](#instrument-skins)
+**[Download V4 for Windows](https://github.com/USAtibor/steam-punk-usage-gauges/releases/download/v4.0.0-beta.1/SteamPunkUsageGauges-ConceptV4.zip)** · Free · [4.0.0 Beta 1](https://github.com/USAtibor/steam-punk-usage-gauges/releases/tag/v4.0.0-beta.1) · [SHA-256](https://github.com/USAtibor/steam-punk-usage-gauges/releases/download/v4.0.0-beta.1/SHA256SUMS.txt) · [Eight skins](#instrument-skins)
 
-![Brassworks in action. The left needle passes the green pace peg halfway around the dial.](docs/pace-demo.gif)
+![Four brass dials in Deco Dynamo with weekly usage, pace pegs, a Codex reset counter and the Gemini countdown](docs/Concept-V4.png)
 
-Halfway through the week, the peg sits at 50%. Watch the needle move from 32% to 68% and cross the peg. The demo and screenshots use sample readings.
+*All screenshots and the animation use sample readings.*
 
-## Get started on Windows
+## Start on Windows
 
-1. On Windows 10 or 11, [install Claude Code](https://code.claude.com/docs/en/setup) and sign in to the account you want to monitor.
-2. Download `SteamPunkUsageGauges-Windows.zip` from the [beta release](https://github.com/USAtibor/steam-punk-usage-gauges/releases/tag/v2.4.0-beta.1). The beta is unsigned. You can verify the ZIP against [SHA256SUMS.txt](https://github.com/USAtibor/steam-punk-usage-gauges/releases/download/v2.4.0-beta.1/SHA256SUMS.txt).
-3. Extract the ZIP and open `SteamPunkUsageGauges.exe`. Right-click a dial and choose **Appearance** to pick a skin.
+1. On Windows 10 or 11 with .NET Framework 4.8, extract the entire ZIP into its own folder. Upgrading from [2.4 Beta 1](https://github.com/USAtibor/steam-punk-usage-gauges/releases/tag/v2.4.0-beta.1)? V4 keeps separate settings.
+2. Open `SteamPunkUsageGauges-ConceptV4.exe`. Right-click the widget and choose **Manage services** or press **Ctrl+M**.
+3. Check the dials you want, then choose **Apply layout**. Hover over the jewel to check each connection. After signing in to a client, press **F5**.
 
-**Microsoft Defender update, December 12, 2026.** Microsoft reviewed the original Beta 1 executable, classified it as **Not malware**, and removed the detection. We rescanned the unchanged ZIP and EXE with updated Defender definitions. Both scans found no threats. [Read the review and scan results](https://github.com/USAtibor/steam-punk-usage-gauges/issues/1).
+**V4 is an unsigned beta.** Microsoft Defender found no threats in the V4 archive and executable on December 13, 2026, with intelligence version 1.465.72.0. Both hashes matched after scanning. [Microsoft's earlier review](https://github.com/USAtibor/steam-punk-usage-gauges/issues/1) covered the 2.4 executable only. Keep protection enabled. If a download is flagged, leave it quarantined and [report the version and detection name](https://github.com/USAtibor/steam-punk-usage-gauges/issues/new) without personal data.
 
-## Reading the instrument
+## Choose your layout
 
-By default, each peg follows the seven days ending at the reset time Claude Code reports for that allowance. Two different reset times produce two different peg positions. The pegs move every five seconds between usage checks. A missing allowance displays a dash. A peg appears once its reset time is known.
+**Main** starts with all four dials. **Compact** starts with Claude, Codex and Gemini. Press **Ctrl+D** to switch between them.
 
-Hover over a peg to see the precise target, or click it to see that dial’s schedule in local time. **Ctrl+T** opens the weekly pace panel. To use the same Saturday 7 p.m. local goal for both dials, right-click the instrument and choose **Pace schedule**. Existing installations with saved settings keep their Saturday goal.
+| Manage services | Two rows |
+| --- | --- |
+| ![Select services, preview the housing and change the order of the dials](docs/Concept-V4-Services.png) | ![Two dials per row with a Codex reset counter](docs/Concept-V4-Square.png) |
 
-![The weekly pace panel compares sample usage with the target and lists daily checkpoints.](docs/weekly-pace.png)
+- Choose **Solo** to show a single dial or **Show all** to bring every dial back. The housing adjusts automatically.
+- Use the arrows to reorder the dials. The two layouts share the order. Each saves its own selection and maximum **Dials per row**. Choose 1 to stack them vertically.
+- **Apply layout** saves both layouts and activates the one you're editing. **Cancel** discards the draft.
+
+| Solo | Compact |
+| --- | --- |
+| <img src="docs/Concept-V4-Solo.png" width="205" alt="A single Gemini dial and its weekly countdown"> | <img src="docs/Concept-V4-Compact.png" width="555" alt="Claude, Codex and Gemini in a compact row"> |
+
+## Connect your accounts
+
+Only the active layout checks usage. Each client handles its own sign-in. The account in a desktop client can differ from the one in your browser.
+
+| Dial | How to connect |
+| --- | --- |
+| Claude and Fable | Sign in to [Claude Code](https://code.claude.com/docs/en/setup) with your subscription. Both dials share one check. Fable appears when the plan reports it. Hide both dials to stop Claude checks. |
+| Codex | Sign in to the [Codex CLI](https://developers.openai.com/codex/cli/) with ChatGPT. The brass counter shows available on-demand resets when the client reports them. Opening the panel never spends a reset. |
+| Gemini | Right-click and open **Gemini in Antigravity**. Enter the weekly percentage remaining and the local reset time, or opt into automatic checks with the supported Google CLI. The gauge follows the shared Gemini week, including Neon. |
+| Custom | Choose **+ Add service** and enter a manual reading or select a local JSON report. No account client is required for a custom dial. |
+
+<details>
+<summary>Gemini setup and troubleshooting</summary>
+
+**Automatic checks** require [Google Antigravity](https://antigravity.google/docs/install/) sign-in on Windows and Google's Windows x64 [Antigravity CLI](https://antigravity.google/docs/cli/reference/) 1.5.30, installed separately. Open **Gemini in Antigravity** and select **Turn on automatic checks**.
+
+V4 looks for `bin\agy.exe` beside the widget or `%LOCALAPPDATA%\agy\bin\agy.exe`. It verifies the supported binary's SHA-256 before use. Other versions need a new verified build. The CLI runs in its own home and working directory under `%LOCALAPPDATA%\SteamPunkUsageGauges\GoogleQuota`. Checks stop if the CLI cannot confirm that its separate profile has no MCP servers or plugins.
+
+The dial uses the `gemini-weekly` bucket from `agy usage --json`. The five-hour limit appears in the details panel when available. A dash means the weekly reading is unavailable. The peg appears when Google reports a usable reset time.
+
+**Manual entry** is the default for Gemini on a new installation. Find the weekly percentage **remaining** in Antigravity under **Settings → Models → Gemini Models**. If 20% remains, the dial shows 80% used. Saving a manual entry turns off automatic checks. The entry expires at reset.
+
+</details>
+
+## Add another service
+
+Press **Ctrl+M** and select **+ Add service**. Choose a unique name of up to 14 characters and a source, then select **Add dial** and **Apply layout**. Use **Edit** to change or remove a custom dial. Removing it from both layouts leaves its source file intact.
+
+- **Manual reading** accepts an amount used or remaining and a total allowance. For a percentage, leave the total at 100. An optional reset within seven days enables the weekly pace peg. A reading without a reset stays until edited.
+- **Local JSON file** reads a report from another app or exporter about once a minute while visible. Services without a compatible report need an exporter or a dedicated connector for automatic updates.
+
+<details>
+<summary>JSON format and weekly reset</summary>
+
+Choose a UTF-8 `.json` file up to 16 KiB on a local disk. Provide a positive numeric `limit` and exactly one numeric `used` or `remaining` between zero and the limit. The following report shows 25% used.
+
+```json
+{ "remaining": 750, "limit": 1000 }
+```
+
+For a weekly reset, add a `resetsAt` field with the next reset in ISO 8601 format, including the time zone. Use the actual time within the next seven days and refresh the report after reset. A missing or invalid file clears the reading. Use a dedicated usage report without passwords or API keys. The widget rejects network shares, symbolic links and junctions.
+
+</details>
+
+## Read the instruments
+
+[Watch the pace peg demo](docs/pace-demo.gif). Halfway through the week, the peg sits at 50%. The needle crosses it as usage rises from 32% to 68%.
+
+Click a peg or press **Ctrl+T** to see the reset times and daily checkpoints for your active dials. The pegs update every five seconds. Each allowance follows its own reset time. You can choose a Saturday 7 p.m. local goal for Claude and Fable.
+
+The **Codex resets** counter glows green when a reset is available. **00** means the client reported zero. A dash means the count is unknown or needs refreshing. Small layouts prioritize the counter over secondary readouts.
+
+<img src="docs/Concept-V4-Details.png" width="610" alt="Sample usage, Codex reset availability, five-hour limits and Gemini daily targets">
 
 ## Controls
 
-- Drag either dial or the housing to move the instrument. Its placement, size, appearance, and pin setting are remembered.
-- Click the **small gear below the left dial**, or right-click the housing, then choose **Appearance** to preview and select a skin.
-- Choose **Instrument size** or **Always on top** in the same menu. Ctrl+P toggles the pin. Hide and exit are also in the menu. Clicking the notification-area icon brings the widget back.
-- The **jewel below the right dial** shows the connection state. Hover for the last check, click it or press F5 to refresh. Automatic checks run every five minutes. Manual checks have a 30-second cooldown.
-- Hover over either dial to see usage, the pace difference, and the reset time. On a failed refresh, the jewel turns amber. When a reading expires, its needle clears while the peg follows the last known weekly schedule.
+| Control | Action |
+| --- | --- |
+| **Ctrl+M** | Add, hide, reorder or edit dials. |
+| **Ctrl+D** | Switch between Main and Compact. |
+| **Ctrl+T** or a pace peg | Open usage and reset details. |
+| **F5** or the jewel | Refresh active connections. Account checks normally run every five minutes, with a 30-second cooldown for manual refreshes. Hover for details if the jewel turns amber. |
+| **Ctrl+P** | Toggle always on top. |
+| Gear or right-click | Change size, skin or pace schedule, configure Gemini, hide or exit. |
+| Drag the housing | Move the widget. Click the tray icon to bring it back. |
 
 ## Instrument skins
 
-![Eight available instrument skins, with names and sample readings.](docs/skins.jpg)
+![Eight skin designs shown on paired dials](docs/skins.jpg)
 
-With the widget focused, press the shortcut to switch immediately.
+The default is Deco Dynamo. Use the gear to preview all eight skins or switch with the shortcuts below.
 
 | Shortcut | Skin | Housing | Image model |
 | --- | --- | --- | --- |
@@ -53,18 +119,14 @@ The five Brassworks variations used its blank housing as a reference in Higgsfie
 
 ## Privacy
 
-Steam Punk Usage Gauges asks your installed copy of Claude Code for its structured `get_usage` report. Authentication and requests to Anthropic are handled by Claude Code. The widget sends no chat prompts, runs no model tools, and has no analytics or developer-operated server. It keeps usage readings in memory and asks Claude Code to disable nonessential traffic for that process.
+The widget asks the local Claude Code client for `get_usage` and the local Codex CLI for `account/rateLimits/read` over standard input and output. The Google CLI is optional. The clients handle their own authentication and network requests. The widget sends no prompts, makes no reset or purchase requests, and has no developer-operated server. It keeps automatic readings in memory. It does not open credential files or save raw responses. The installed clients manage their own local state.
 
-The widget saves the instrument’s appearance, size, position, pin and schedule choice in `UsageMeter.settings.json` beside the executable or in `%LOCALAPPDATA%\ClockworkUsageMeter`. It does not open credential files, collect API keys, or write usage logs. The project is independent of Anthropic.
+The widget saves appearance, layout, position, pin and schedule choices, Google connection mode, custom dial names and file paths, and any manual values and timestamps in `GaugesConceptV4.settings.json` beside the executable, or in `%LOCALAPPDATA%\SteamPunkUsageGauges\ConceptV4.settings.json`. Keep your settings file private. This is an independent project. No client executables, credentials or personal settings are bundled in the Windows ZIP.
 
-## Build
+## Build and test
 
-Run `.\Build.ps1` in PowerShell. It uses the Windows .NET Framework 4.8 compiler and WPF. Run `.\Build.ps1 -Verify` to test the meters, reset schedules, and desktop controls. Add `-Live` to check a signed-in account, or `-PreviewDirectory <folder>` to render the instrument, skins and schedule with sample readings.
+Run `.\Build.ps1 -Verify` in PowerShell. It uses the Windows .NET Framework compiler, tests layout, service and desktop controls and simulates Codex and Google CLI responses over redirected pipes without starting those clients. Tests also verify that an unexpected integration blocks a Google quota request. To render sample screenshots, add `-PreviewDirectory .\obj\preview`. To check a signed-in client, add `-Live` for Claude or `-LiveCodex` for Codex. The optional Codex check reports which fields are available without printing account data.
 
-## Release verification
-
-Maintainers can check a prepared Windows package with `.\Test-Release.ps1 -Package <zip> -Executable <exe> -ChecksumFile <SHA256SUMS.txt>`. The check runs Microsoft Defender on the archive and the standalone executable, then verifies that the original files and packaged executable still match. It also rejects missing or unexpected archive entries. It never runs the app.
-
-Scan results apply to the files and definitions tested. If Defender still flags the download, leave it quarantined and [report the detection name and security intelligence version](https://github.com/USAtibor/steam-punk-usage-gauges/issues/1). Keep protection enabled.
+Use `.\Test-Release.ps1 -Package <zip> -Executable <exe> -ChecksumFile <SHA256SUMS.txt>` to check a prepared ZIP. This verifies the expected entries and hashes, runs Microsoft Defender on the ZIP and standalone EXE, then checks the files again. Results apply only to the files and definitions tested. Keep protection enabled and leave any flagged file quarantined.
 
 [License](LICENSE.txt)

@@ -16,6 +16,18 @@ namespace Clockwork
         private readonly bool animate;
         private Skin skin;
         private DrawingGroup scale;
+        private bool manual;
+        private bool noWeeklyReset;
+        internal bool NoWeeklyReset
+        {
+            get { return noWeeklyReset; }
+            set
+            {
+                if (noWeeklyReset == value) return;
+                noWeeklyReset = value;
+                InvalidateVisual();
+            }
+        }
         private string printed = "—";
         internal decimal? Used { get; private set; }
 
@@ -83,6 +95,33 @@ namespace Clockwork
             AutomationProperties.SetHelpText(this, detail);
         }
 
+        // Never put a placeholder on the numeric scale. Give an empty dial a short
+        // state and show the full per-provider explanation on hover.
+        internal void ShowStatus(UsageSource source, DateTimeOffset now)
+        {
+            if (manual != source.Manual)
+            {
+                manual = source.Manual;
+                InvalidateVisual();
+            }
+            if (!Used.HasValue)
+            {
+                string state = source.Checking ? "WAIT" :
+                    source.Problem != null && source.Problem.RetrySoon ? "RETRY" : "-";
+                if (printed != state)
+                {
+                    printed = state;
+                    InvalidateVisual();
+                }
+            }
+            if (source.Manual || source.Checking || source.Stale(now))
+            {
+                string help = source.Detail(now) + "\n" + ToolTip;
+                ToolTip = help;
+                AutomationProperties.SetHelpText(this, help);
+            }
+        }
+
         private static Geometry Polygon(params Point[] points)
         {
             var g = new StreamGeometry();
@@ -97,9 +136,10 @@ namespace Clockwork
             return g;
         }
 
-        private static void Text(DrawingContext dc, string text, Typeface type, double size, Color ink, double y, double x = 0)
+        private static void Text(DrawingContext dc, string text, Typeface type, double size, Color ink, double y, double x = 0, double maxWidth = double.PositiveInfinity)
         {
             var f = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, type, size, Skin.Brush(ink), 2d);
+            if (f.Width > maxWidth) f.SetFontSize(size * maxWidth / f.Width);
             dc.DrawText(f, new Point(x - f.Width / 2, y - f.Height / 2));
         }
 
@@ -122,12 +162,11 @@ namespace Clockwork
                 }
             }
 
-            Text(dc, Caption.ToUpperInvariant(), Engraved, 17.4, ink, 23.5);
+            Text(dc, Caption.ToUpperInvariant(), Engraved, 18.5, ink, 27.6, maxWidth: 102);
             // The small inset is a direct percentage reading on the dial face.
             var surround = Skin.Gradient(90, skin.DarkMetal, skin.LightMetal, skin.DarkMetal);
             dc.DrawRoundedRectangle(surround, new Pen(Skin.Brush(skin.DarkMetal), .9), new Rect(-39.5, 45, 79, 29), 4, 4);
             dc.DrawRoundedRectangle(Skin.Gradient(90, Color.FromRgb(16, 21, 21), Color.FromRgb(40, 41, 36)), null, new Rect(-37.9, 46.6, 75.8, 25.8), 2.7, 2.7);
-            Text(dc, "USED", Engraved, 12.2, ink, 83.5);
         }
 
         private void DrawNeedle(DrawingContext dc)
@@ -135,23 +174,23 @@ namespace Clockwork
             dc.PushTransform(new RotateTransform(Angle(Needle)));
             var points = new[]
             {
-                new Point(-20, 0),
-                new Point(-14, -3.2),
+                new Point(-13, 0),
+                new Point(-10, -3.2),
                 new Point(4, -3.4),
                 new Point(61, -1.9),
                 new Point(85, 0),
                 new Point(61, 1.9),
                 new Point(4, 3.4),
-                new Point(-14, 3.2)
+                new Point(-10, 3.2)
             };
             var shape = Polygon(points);
             dc.PushTransform(new TranslateTransform(1.1, 1.65));
             dc.DrawGeometry(Skin.Brush(Color.FromArgb(85, 12, 12, 12)), null, shape);
             dc.Pop();
             dc.DrawGeometry(Skin.Brush(skin.HandDark), new Pen(Skin.Brush(skin.HandEdge), .7), shape);
-            dc.DrawGeometry(Skin.Brush(skin.HandLight), null, Polygon(new Point(-16, -.2), new Point(3, -2.7), new Point(81, 0), new Point(0, .1)));
-            dc.DrawEllipse(Skin.Brush(skin.HandDark), new Pen(Skin.Brush(skin.HandEdge), .8), new Point(-17, 0), 4.8, 4.8);
-            dc.DrawEllipse(Skin.Brush(skin.Metal), null, new Point(-17, 0), 1.7, 1.7);
+            dc.DrawGeometry(Skin.Brush(skin.HandLight), null, Polygon(new Point(-12, -.2), new Point(3, -2.7), new Point(81, 0), new Point(0, .1)));
+            dc.DrawEllipse(Skin.Brush(skin.HandDark), new Pen(Skin.Brush(skin.HandEdge), .8), new Point(-12, 0), 4.0, 4.0);
+            dc.DrawEllipse(Skin.Brush(skin.Metal), null, new Point(-12, 0), 1.7, 1.7);
             dc.Pop();
         }
 
@@ -162,6 +201,7 @@ namespace Clockwork
             dc.PushTransform(new TranslateTransform(ActualWidth / 2, ActualHeight / 2));
             dc.PushTransform(new ScaleTransform(ActualWidth / 200, ActualHeight / 200));
             dc.DrawDrawing(scale);
+            Text(dc, manual ? "MANUAL" : NoWeeklyReset ? "USED" : "THIS WEEK", Engraved, 11.3, skin.DialInk, 83.2);
             Text(dc, printed, Engraved, printed.Length > 5 ? 17.9 : 20.4, skin.Ink, 59.8);
             if (Used.HasValue)
                 DrawNeedle(dc);

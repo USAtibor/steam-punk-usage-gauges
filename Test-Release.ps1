@@ -15,12 +15,12 @@ function Assert-GaugePackage {
     }
     $archive = [System.IO.Compression.ZipFile]::OpenRead($ArchivePath)
     try {
-        $expected = @('SteamPunkUsageGauges.exe', 'README.txt', 'LICENSE.txt')
+        $expected = @('SteamPunkUsageGauges-ConceptV4.exe', 'README.txt', 'LICENSE.txt')
         if ($archive.Entries.Count -ne $expected.Count -or
             (Compare-Object -ReferenceObject $expected -DifferenceObject @($archive.Entries.FullName) -CaseSensitive)) {
             throw 'The ZIP has missing, duplicate, or unexpected files.'
         }
-        $entry = $archive.GetEntry('SteamPunkUsageGauges.exe')
+        $entry = $archive.GetEntry('SteamPunkUsageGauges-ConceptV4.exe')
         $stream = $entry.Open()
         try {
             $packedHash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash

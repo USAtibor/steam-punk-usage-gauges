@@ -98,11 +98,8 @@
     </Style>
   </Grid.Resources>
   <Canvas x:Name="Deck">
-    <Image x:Name="Housing" Width="480" Height="270" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
     <Button x:Name="Options" Panel.ZIndex="2" Width="26" Height="26" Style="{StaticResource HardwareButton}"
             AutomationProperties.Name="Instrument options" ToolTip="Instrument options · appearance, pin and size"/>
     <Button x:Name="Refresh" Panel.ZIndex="2" Width="26" Height="26" Style="{StaticResource HardwareButton}" AutomationProperties.Name="Refresh usage"/>
-    <Button x:Name="AllPeg" Style="{StaticResource PacePegButton}" AutomationProperties.Name="All models pace peg. Open weekly schedule"/>
-    <Button x:Name="FablePeg" Style="{StaticResource PacePegButton}" AutomationProperties.Name="Fable pace peg. Open weekly schedule"/>
   </Canvas>
 </Grid>

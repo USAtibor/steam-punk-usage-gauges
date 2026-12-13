@@ -40,7 +40,7 @@ namespace Clockwork
                 var image = new Viewbox
                 {
                     Width = 180,
-                    Height = 105,
+                    Height = Math.Min(115, Math.Max(58, 180 * preview.Root.Height / preview.Root.Width)),
                     Stretch = Stretch.Uniform,
                     IsHitTestVisible = false,
                     Child = preview.Root
