@@ -5,12 +5,12 @@ using System.Runtime.Versioning;
 using System.Threading;
 using System.Windows;
 
-[assembly: AssemblyTitle("Steam Punk Usage Gauges")]
+[assembly: AssemblyTitle("Steam Punk Usage Gauges - Concept V4")]
 [assembly: AssemblyProduct("Steam Punk Usage Gauges")]
-[assembly: AssemblyDescription("A desktop instrument for Claude Code weekly allowances")]
-[assembly: AssemblyVersion("2.4.0.0")]
-[assembly: AssemblyFileVersion("2.4.0.0")]
-[assembly: AssemblyInformationalVersion("2.4.0-beta.1")]
+[assembly: AssemblyDescription("Desktop usage gauges for Claude, Fable, Codex and Gemini in Antigravity")]
+[assembly: AssemblyVersion("4.0.0.0")]
+[assembly: AssemblyFileVersion("4.0.0.0")]
+[assembly: AssemblyInformationalVersion("4.0.0-concept.1")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: ComVisible(false)]
 
@@ -21,7 +21,7 @@ namespace Clockwork
         [STAThread]
         public static void Main()
         {
-            const string name = @"Local\Clockwork.ClaudeUsageMeter.v1";
+            const string name = @"Local\SteamPunkUsageGauges.ConceptV4";
             bool first;
             using (var instance = new Mutex(true, name, out first))
             using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, name + ".Show"))

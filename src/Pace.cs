@@ -82,26 +82,5 @@ namespace Clockwork
         }
     }
 
-    internal sealed class PaceTargets
-    {
-        internal readonly WeeklyPace All, Fable;
-        internal readonly bool SaturdayGoal;
 
-        internal PaceTargets(Reading reading, DateTimeOffset now, TimeZoneInfo zone, bool saturdayGoal)
-        {
-            SaturdayGoal = saturdayGoal;
-            if (saturdayGoal)
-                All = Fable = new WeeklyPace(now, zone);
-            else if (reading != null)
-            {
-                All = FromAllowance(reading.All, now, zone);
-                Fable = FromAllowance(reading.Fable, now, zone);
-            }
-        }
-
-        private static WeeklyPace FromAllowance(Allowance quota, DateTimeOffset now, TimeZoneInfo zone)
-        {
-            return quota != null && quota.Reset.HasValue ? new WeeklyPace(now, zone, quota.Reset) : null;
-        }
-    }
 }

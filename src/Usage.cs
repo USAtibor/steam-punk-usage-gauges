@@ -35,6 +35,9 @@ namespace Clockwork
     {
         public Allowance All;
         public Allowance Fable;
+        public Allowance Session;
+        public int? ResetCount;
+        public DateTimeOffset? NextResetExpiry;
         public string FableDetail;
         public DateTimeOffset AsOf;
         public bool Cached;
@@ -44,10 +47,12 @@ namespace Clockwork
     {
         public readonly string Detail;
         public readonly bool ClearReading;
-        public UsageProblem(string title, string detail, bool clear = false) : base(title)
+        public readonly bool RetrySoon;
+        public UsageProblem(string title, string detail, bool clear = false, bool retrySoon = false) : base(title)
         {
             Detail = detail;
             ClearReading = clear;
+            RetrySoon = retrySoon;
         }
     }
 
@@ -110,7 +115,8 @@ namespace Clockwork
             if (object.Equals(Field(report, "rate_limits_available"), false))
                 throw new UsageProblem("Subscription unavailable", "Open Claude Code and sign in with the Claude subscription you want to monitor.", true);
             var limits = Field(report, "rate_limits");
-            if (limits == null) throw new UsageProblem("Usage unavailable", "Claude Code could not retrieve the plan limits. The meter will retry automatically.");
+            if (limits == null)
+                throw new UsageProblem("No limits returned", "Claude Code returned no usage data. Check /usage in Claude Code. Press F5 to retry.", retrySoon: true);
             var reading = new Reading();
             var scopes = new List<Allowance>();
             foreach (var item in Items(limits, "limits"))
@@ -118,10 +124,15 @@ namespace Clockwork
                 var kind = Field(item, "kind") as string;
                 if (kind == "weekly_all")
                     reading.All = Bucket(item, "All models", "percent_precise", "percent") ?? reading.All;
+                else if (kind == "session" || kind == "five_hour")
+                    reading.Session = Bucket(item, "Claude", "percent_precise", "percent") ?? reading.Session;
                 else if (kind == "weekly_scoped")
                     AddFable(scopes, item, Field(Field(item, "scope"), "model"), false);
             }
             var legacyAll = Field(limits, "seven_day");
+            var legacySession = Field(limits, "five_hour");
+            if (reading.Session == null) reading.Session = Bucket(legacySession, "Claude", "utilization_precise", "utilization");
+            else if (!reading.Session.Reset.HasValue) reading.Session.Reset = Time(Field(legacySession, "resets_at"));
             if (reading.All == null) reading.All = Bucket(legacyAll, "All models", "utilization_precise", "utilization");
             else if (!reading.All.Reset.HasValue) reading.All.Reset = Time(Field(legacyAll, "resets_at"));
             foreach (var item in Items(limits, "model_scoped")) AddFable(scopes, item, item, true);
@@ -130,8 +141,8 @@ namespace Clockwork
             if (reading.Fable != null && !reading.Fable.Reset.HasValue && reading.Fable.Name.Equals("Fable", StringComparison.OrdinalIgnoreCase))
                 reading.Fable.Reset = Time(Field(Field(limits, "seven_day_fable"), "resets_at"));
             reading.FableDetail = detail;
-            if (reading.All == null && reading.Fable == null && scopes.Count == 0)
-                throw new UsageProblem("No weekly reading", "Claude Code returned no weekly balances. Open /usage in Claude Code to check plan availability.", true);
+            if (reading.All == null && reading.Fable == null && reading.Session == null && scopes.Count == 0)
+                throw new UsageProblem("No weekly reading", "Claude Code returned no weekly balances. Open /usage in Claude Code to check plan availability.", retrySoon: true);
 
             var reportedTime = Time(Field(report, "rate_limits_cached_at")) ?? Time(Field(limits, "as_of"))
                 ?? Time(Field(Field(limits, "seven_day_breakdown"), "as_of"));
@@ -148,7 +159,7 @@ namespace Clockwork
         private const string Request = "{\"type\":\"control_request\",\"request_id\":\"" + RequestId +
             "\",\"request\":{\"subtype\":\"get_usage\",\"skip_behaviors\":true}}";
 
-        private static bool LocalInstallDirectory(string path)
+        internal static bool LocalInstallDirectory(string path)
         {
             // Probing a network share can trigger Windows authentication. Only search local drives.
             if (path.Length < 3 || char.ToUpperInvariant(path[0]) < 'A' || char.ToUpperInvariant(path[0]) > 'Z' ||
@@ -187,8 +198,18 @@ namespace Clockwork
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
                 StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
             };
-            start.EnvironmentVariables["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1";
+            ConfigureReport(start);
             return start;
+        }
+
+        internal static void ConfigureReport(ProcessStartInfo start)
+        {
+            // The blanket nonessential-traffic switch can suppress the usage fetch itself.
+            // Request only the individual opt-outs. Never remove a restriction the user set.
+            start.EnvironmentVariables["DISABLE_TELEMETRY"] = "1";
+            start.EnvironmentVariables["DISABLE_ERROR_REPORTING"] = "1";
+            start.EnvironmentVariables["DISABLE_AUTOUPDATER"] = "1";
+            start.EnvironmentVariables["DISABLE_BUG_COMMAND"] = "1";
         }
 
         private static UsageProblem Problem(string error)

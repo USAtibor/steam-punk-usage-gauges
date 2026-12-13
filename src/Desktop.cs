@@ -19,11 +19,15 @@ namespace Clockwork
         public bool SaturdayGoal { get; set; }
         public int? X { get; set; }
         public int? Y { get; set; }
-        public Preferences() { Theme = "brass"; Size = 100; Pinned = true; }
+        public bool Compact { get; set; }
+        public GaugePlan Layout { get; set; }
+        public bool GeminiAuto { get; set; }
+        public GeminiSnapshot Gemini { get; set; }
+        public Preferences() { Theme = "deco"; Size = 100; Pinned = true; Layout = GaugePlan.Default(); }
 
         // A portable copy keeps its choices beside the executable. Installed copies can use AppData.
-        private static string Portable { get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "UsageMeter.settings.json"); } }
-        private static string PerUser { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClockworkUsageMeter", "settings.json"); } }
+        private static string Portable { get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "GaugesConceptV4.settings.json"); } }
+        private static string PerUser { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SteamPunkUsageGauges", "ConceptV4.settings.json"); } }
         private static string path;
         internal static readonly int[] Sizes = { 80, 100, 125, 150 };
         internal static Preferences Load()
@@ -36,8 +40,7 @@ namespace Clockwork
                     var fields = serializer.Deserialize<Dictionary<string, object>>(File.ReadAllText(file));
                     if (fields == null) continue;
                     var result = serializer.ConvertToType<Preferences>(fields);
-                    // Earlier versions always used the Saturday goal. Keep that choice on upgrade.
-                    if (!fields.ContainsKey("SaturdayGoal")) result.SaturdayGoal = true;
+                    result.Layout = GaugePlan.Normalize(result.Layout);
                     result.Theme = Skin.Find(result.Theme).Id;
                     if (Array.IndexOf(Sizes, result.Size) < 0) result.Size = 100;
                     path = file;

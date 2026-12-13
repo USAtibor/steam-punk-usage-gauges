@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
@@ -42,24 +43,53 @@ namespace Clockwork
         {
             Interval = TimeSpan.FromSeconds(5)
         };
-        private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         private Forms.NotifyIcon tray;
         private System.Drawing.Icon trayImage;
-        private Reading reading;
-        private UsageProblem problem;
-        private bool checking, closing, settingsFailed;
-        private int failures;
-        private DateTimeOffset nextCheck, lastAttempt;
+        private readonly Dictionary<string, UsageSource> sources = new Dictionary<string, UsageSource>();
+        private readonly Dictionary<string, CancellationTokenSource> lifetimes = new Dictionary<string, CancellationTokenSource>();
+        private GaugeSpec[] active;
+        internal GaugeSpec[] Active { get { return active; } }
+        internal int ActiveSources { get { return sources.Count; } }
+        private bool closing, settingsFailed;
         private DateTimeOffset? previewTime;
         private Point? dragStart;
         private Gallery gallery;
         private PaceWindow paceWindow;
-        private bool fableSchedule;
+        private string selectedDial;
+        private void RemoveSource(string id)
+        {
+            if (!sources.Remove(id)) return;
+            lifetimes[id].Cancel();
+            lifetimes[id].Dispose();
+            lifetimes.Remove(id);
+        }
+
+        private void SyncSources(bool edited)
+        {
+            active = prefs.Layout.Visible(prefs.Compact);
+            foreach (string id in sources.Keys.ToArray())
+                if (!active.Any(g => g.SourceId == id) || (edited && id.StartsWith("local-"))) RemoveSource(id);
+            foreach (var spec in active)
+            {
+                if (sources.ContainsKey(spec.SourceId)) continue;
+                sources.Add(spec.SourceId, spec.CreateSource(prefs, DateTimeOffset.UtcNow));
+                lifetimes.Add(spec.SourceId, new CancellationTokenSource());
+            }
+            if (!active.Any(g => g.Id == selectedDial)) selectedDial = active[0].Id;
+        }
+
+        internal GaugeView[] Views(DateTimeOffset now)
+        {
+            return active.Select(g => new GaugeView(g, sources[g.SourceId], now, prefs.SaturdayGoal)).ToArray();
+        }
+
         internal Widget(Preferences preferences, bool interactive)
         {
             prefs = preferences;
             this.interactive = interactive;
-            Title = "Steam Punk Usage Gauges";
+            prefs.Layout = GaugePlan.Normalize(prefs.Layout);
+            SyncSources(false);
+            Title = "Steam Punk Usage Gauges · Concept V4";
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
             AllowsTransparency = true;
@@ -85,8 +115,10 @@ namespace Clockwork
             {
                 RefreshUsage(true);
             };
-            Instrument.AllPeg.Click += delegate { ShowPace(false); };
-            Instrument.FablePeg.Click += delegate { ShowPace(true); };
+            Instrument.Selected += delegate(string id) {
+                if (id == "gemini" && interactive && sources[id].Manual && sources[id].Latest == null) ConfigureGemini();
+                else ShowPace(id);
+            };
             PreviewMouseLeftButtonDown += BeginDrag;
             PreviewMouseMove += MoveDrag;
             PreviewMouseLeftButtonUp += delegate
@@ -197,6 +229,18 @@ namespace Clockwork
                 e.Handled = true;
             }
 
+            if (e.Key == Key.M)
+            {
+                ManageServices();
+                e.Handled = true;
+            }
+
+            if (e.Key == Key.D)
+            {
+                ToggleCompact();
+                e.Handled = true;
+            }
+
             if (e.Key == Key.P)
             {
                 TogglePin();
@@ -229,7 +273,8 @@ namespace Clockwork
         private void SetSkin(Skin skin)
         {
             skin.Apply(Resources);
-            Instrument.SetSkin(skin);
+            Instrument.SetSkin(skin, active, prefs.Layout.Columns(prefs.Compact));
+            OptionsForSize(prefs.Size);
             if (paceWindow != null)
                 skin.Apply(paceWindow.Resources);
             RenderReadout();
@@ -245,8 +290,14 @@ namespace Clockwork
         internal void OptionsForSize(int size)
         {
             prefs.Size = Array.IndexOf(Preferences.Sizes, size) >= 0 ? size : 100;
-            Width = Face.Width * prefs.Size / 100.0;
-            Height = Face.Height * prefs.Size / 100.0;
+            double scale = prefs.Size / 100.0;
+            if (interactive)
+            {
+                var area = SystemParameters.WorkArea;
+                scale = Math.Min(scale, Math.Min((area.Width - 12) / Face.Width, (area.Height - 12) / Face.Height));
+            }
+            Width = Face.Width * scale;
+            Height = Face.Height * scale;
         }
 
         private void Persist()
@@ -261,11 +312,45 @@ namespace Clockwork
 
         internal InstrumentFace Preview(Skin skin)
         {
+            return Preview(skin, prefs.Layout, prefs.Compact);
+        }
+
+        internal InstrumentFace Preview(Skin skin, GaugePlan layout, bool compact)
+        {
             var face = new InstrumentFace(false);
-            face.SetSkin(skin);
+            var specs = layout.Visible(compact);
             var now = previewTime ?? DateTimeOffset.UtcNow;
-            face.SetReading(reading, new PaceTargets(reading, now, TimeZoneInfo.Local, prefs.SaturdayGoal), now);
+            face.SetSkin(skin, specs, layout.Columns(compact));
+            var data = specs.Select(g => {
+                UsageSource source;
+                sources.TryGetValue(g.SourceId, out source);
+                if (g.Custom && !g.FileBased) source = g.CreateSource(prefs, now);
+                if (g.FileBased && !active.Any(a => a.Id == g.Id && a.FileName == g.FileName)) source = null;
+                return new GaugeView(g, source, now, prefs.SaturdayGoal);
+            }).ToArray();
+            face.SetReading(data, now, interactive);
             return face;
+        }
+
+        internal void ManageServices()
+        {
+            var panel = new ServicesWindow(this, Instrument.Skin, prefs.Layout, prefs.Compact, prefs.GeminiAuto);
+            if (panel.ShowDialog() == true) ApplyLayout(panel.Plan, panel.Compact);
+        }
+
+        internal void ApplyLayout(GaugePlan plan, bool compact)
+        {
+            if (paceWindow != null) paceWindow.Close();
+            if (gallery != null) gallery.Close();
+            bool edited = plan != prefs.Layout;
+            prefs.Layout = GaugePlan.Normalize(plan);
+            prefs.Compact = compact;
+            SyncSources(edited);
+            SetSkin(Instrument.Skin);
+            if (!interactive) return;
+            RefreshUsage(false);
+            Persist();
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(delegate { Desktop.Clamp(this); Persist(); }));
         }
 
         internal void OpenGallery()
@@ -286,13 +371,12 @@ namespace Clockwork
 
         internal void OpenPace()
         {
-            ShowPace(reading != null && (reading.All == null || !reading.All.Reset.HasValue) &&
-                reading.Fable != null && reading.Fable.Reset.HasValue);
+            ShowPace(sources.ContainsKey("codex") ? "codex" : active[0].Id);
         }
 
-        private void ShowPace(bool fable)
+        internal void ShowPace(string dial)
         {
-            fableSchedule = fable;
+            selectedDial = dial;
             if (paceWindow != null)
             {
                 RenderReadout();
@@ -317,7 +401,7 @@ namespace Clockwork
             tray = new Forms.NotifyIcon
             {
                 Icon = trayImage,
-                Text = "Steam Punk Usage Gauges",
+                Text = "Steam Punk Usage Gauges · Concept V4",
                 Visible = true
             };
             var menu = new Forms.ContextMenuStrip();
@@ -325,7 +409,8 @@ namespace Clockwork
             {
                 Reveal();
             });
-            menu.Items.Add("Weekly pace…", null, delegate
+            menu.Items.Add("Manage services...", null, delegate { Reveal(); ManageServices(); });
+            menu.Items.Add("Usage and resets…", null, delegate
             {
                 Reveal();
                 OpenPace();
@@ -386,7 +471,8 @@ namespace Clockwork
                 Style = (Style)Face.FindResource("InstrumentMenu")
             };
             Instrument.Skin.Apply(menu.Resources);
-            menu.Items.Add(Item("Weekly pace…", OpenPace));
+            menu.Items.Add(Item("Manage services...  (Ctrl+M)", ManageServices));
+            menu.Items.Add(Item("Usage and resets…", OpenPace));
             menu.Items.Add(Item("Appearance…", OpenGallery));
             var sizes = Item("Instrument size");
             foreach (int value in Preferences.Sizes)
@@ -405,7 +491,8 @@ namespace Clockwork
 
             menu.Items.Add(sizes);
             menu.Items.Add(Item("Always on top", TogglePin, prefs.Pinned));
-            var goals = Item("Pace schedule");
+            menu.Items.Add(Item("Compact layout (Ctrl+D)", ToggleCompact, prefs.Compact));
+            var goals = Item("Claude pace schedule");
             goals.Items.Add(Item("Use each allowance’s reset", delegate { ChooseSchedule(false); }, !prefs.SaturdayGoal));
             goals.Items.Add(Item("Saturday at 7 PM (local)", delegate { ChooseSchedule(true); }, prefs.SaturdayGoal));
             menu.Items.Add(goals);
@@ -415,7 +502,9 @@ namespace Clockwork
             });
             refresh.IsEnabled = CanRefresh();
             menu.Items.Add(refresh);
-            menu.Items.Add(Item("Open Claude usage page", OpenUsagePage));
+            menu.Items.Add(Item("Open Claude usage page", delegate { OpenUsagePage("https://claude.ai/settings/usage"); }));
+            menu.Items.Add(Item("Open Codex usage page", OpenCodexUsage));
+            menu.Items.Add(Item("Gemini in Antigravity...", ConfigureGemini));
             menu.Items.Add(Item("Hide to notification area", delegate
             {
                 Persist();
@@ -441,139 +530,110 @@ namespace Clockwork
             Persist();
         }
 
-        private void OpenUsagePage()
+        internal void ConfigureGemini()
+        {
+            var form = new GeminiWindow(this, Instrument.Skin, prefs.Gemini, prefs.GeminiAuto);
+            if (form.ShowDialog() != true) return;
+            if (form.Automatic && prefs.GeminiAuto) return;
+            RemoveSource("gemini");
+            prefs.Gemini = form.Result;
+            prefs.GeminiAuto = form.Automatic;
+            SyncSources(false);
+            Persist();
+            RefreshUsage(false);
+            RenderReadout();
+        }
+
+        internal void OpenCodexUsage()
+        {
+            OpenUsagePage("https://chatgpt.com/settings/usage");
+        }
+
+        private void OpenUsagePage(string url)
         {
             try
             {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://claude.ai/settings/usage") { UseShellExecute = true });
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
             }
             catch (Win32Exception)
             {
-                MessageBox.Show(this, "Open https://claude.ai/settings/usage in your browser.", "Claude usage", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(this, "Open " + url + " in your browser.", "Account usage", MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
 
         private bool CanRefresh()
         {
-            return !checking && DateTimeOffset.UtcNow - lastAttempt >= TimeSpan.FromSeconds(30);
+            var now = DateTimeOffset.UtcNow;
+            return sources.Values.Any(s => s.Ready(now, true));
         }
 
-        private void Tick(object sender, EventArgs e)
+        private void Tick(object sender, EventArgs e) { RefreshUsage(false); }
+
+        private void RefreshUsage(bool manual)
         {
+            if (!interactive || closing) return;
+            var now = DateTimeOffset.UtcNow;
+            foreach (var entry in sources)
+                if (entry.Value.Ready(now, manual))
+                    UpdateSource(entry.Value, lifetimes[entry.Key].Token);
             RenderReadout();
-            if (!checking && DateTimeOffset.UtcNow >= nextCheck)
-                RefreshUsage(false);
         }
 
-        private async void RefreshUsage(bool manual)
+        private async void UpdateSource(UsageSource source, CancellationToken token)
         {
-            if (!interactive || closing || checking || (manual && !CanRefresh()))
-                return;
-            checking = true;
-            lastAttempt = DateTimeOffset.UtcNow;
-            RenderReadout();
-            try
-            {
-                var result = await Task.Run(() => ClaudeUsage.Read(lifetime.Token));
-                if (closing)
-                    return;
-                reading = result;
-                problem = null;
-                failures = 0;
-            }
-            catch (OperationCanceledException)
-            {
-                if (closing)
-                    return;
-            }
-            catch (Exception e)
-            {
-                if (closing)
-                    return;
-                problem = e as UsageProblem ?? new UsageProblem("Couldn’t refresh", "The local Claude Code process could not complete its usage check. Open Claude Code and retry.");
-                if (problem.ClearReading)
-                    reading = null;
-                failures = Math.Min(failures + 1, 4);
-            }
-            finally
-            {
-                checking = false;
-                if (!closing)
-                {
-                    nextCheck = DateTimeOffset.UtcNow.AddMinutes(failures <= 1 ? 5 : Math.Min(30, 5 * (1 << (failures - 1))));
-                    RenderReadout();
-                }
-            }
+            await source.Refresh(token);
+            if (!closing && !token.IsCancellationRequested) RenderReadout();
         }
 
-        private static string Stamp(DateTimeOffset at)
+        internal void ShowSample(Reading sample, DateTimeOffset? at = null, Reading codexSample = null, Reading geminiSample = null)
         {
-            var local = at.ToLocalTime();
-            return (local.Date == DateTime.Now.Date ? "" : local.ToString("ddd", CultureInfo.CurrentCulture) + " ") + local.ToString("t", CultureInfo.CurrentCulture);
-        }
-
-        internal void ShowSample(Reading sample, DateTimeOffset? at = null)
-        {
-            reading = sample;
+            if (interactive) throw new InvalidOperationException("Sample data belongs to previews only.");
+            if (sources.ContainsKey("claude")) sources["claude"].Sample(sample);
+            if (sources.ContainsKey("codex")) sources["codex"].Sample(codexSample);
+            if (sources.ContainsKey("gemini")) sources["gemini"].Sample(geminiSample);
             previewTime = at;
             RenderReadout();
         }
 
+        internal void ToggleCompact() { ApplyLayout(prefs.Layout, !prefs.Compact); }
+
         private void RenderReadout()
         {
             var now = previewTime ?? DateTimeOffset.UtcNow;
-            var pace = new PaceTargets(reading, now, TimeZoneInfo.Local, prefs.SaturdayGoal);
-            Instrument.SetReading(reading, pace, now);
-            bool old = reading != null && (reading.Cached || (now - reading.AsOf).TotalMinutes > 12);
-            bool expired = reading != null && ((reading.All != null && reading.All.Expired(now)) || (reading.Fable != null && reading.Fable.Expired(now)));
-            string status, detail;
-            var lamp = Color.FromRgb(91, 197, 134);
-            if (!interactive)
+            if (interactive && !prefs.GeminiAuto && prefs.Gemini != null && prefs.Gemini.ReadingAt(now) == null)
             {
-                status = "Sample readings";
-                detail = "Instrument preview";
+                prefs.Gemini = null;
+                if (sources.ContainsKey("gemini")) sources["gemini"].Sample(null);
+                if (IsLoaded) Persist();
             }
-            else if (checking)
+            var views = Views(now);
+            Instrument.SetReading(views, now, interactive);
+            if (interactive && sources.ContainsKey("gemini") && sources["gemini"].Manual && sources["gemini"].Latest == null)
             {
-                status = "Checking Claude Code…";
-                detail = "Reading both weekly allowances.";
-                lamp = Color.FromRgb(104, 172, 202);
+                const string help = "Set up Gemini usage in Antigravity";
+                Instrument["gemini"].Plate.ToolTip = help;
+                AutomationProperties.SetName(Instrument["gemini"].Plate, help);
             }
-            else if (problem != null || old || expired)
-            {
-                lamp = Color.FromRgb(236, 165, 72);
-                status = reading != null ? "Last reading " + Stamp(reading.AsOf) : problem != null ? problem.Message : "Awaiting usage";
-                detail = (problem != null ? problem.Detail : expired ? "Waiting for the new weekly window." : "Claude Code returned a cached reading.") + "\nNext check " + Stamp(nextCheck);
-            }
-            else if (reading != null)
-            {
-                status = "Checked " + Stamp(reading.AsOf);
-                detail = "Claude Code refreshes every five minutes.";
-            }
-            else
-            {
-                status = "Connecting…";
-                detail = "Looking for the signed-in Claude Code account.";
-            }
-
-            if (settingsFailed)
-            {
-                status = "Settings couldn’t save";
-                detail += "\nWindows could not save the display preferences.";
-                lamp = Colors.Orange;
-            }
-
-            Instrument.SetStatus(status, detail, lamp, !interactive || CanRefresh());
-            if (paceWindow != null)
-                paceWindow.Update(pace, reading, now, status, fableSchedule);
+            var connections = views.Select(g => g.Source).Distinct().ToArray();
+            bool checking = connections.Any(s => s.Checking);
+            bool stale = interactive && connections.Any(s => s.Stale(now));
+            string status = interactive ? string.Join("     ", connections.Select(s => s.Status(now))) : "Sample readings";
+            string detail = interactive ? string.Join("\n", connections.Select(s => s.Detail(now))) : "Instrument preview";
+            var lamp = checking ? Color.FromRgb(104, 172, 202) :
+                stale || settingsFailed ? Color.FromRgb(236, 165, 72) : Color.FromRgb(91, 197, 134);
+            if (settingsFailed) detail += "\nWindows could not save the display preferences.";
+            Instrument.SetStatus(interactive ? "Usage and resets" : status, detail, lamp, !interactive || CanRefresh());
+            if (paceWindow != null) paceWindow.Update(views, now, status, detail, selectedDial);
             if (tray != null)
             {
-                string all = Instrument.All.Used.HasValue ? reading.All.UsedText + "%" : "—";
-                string fable = Instrument.Fable.Used.HasValue ? reading.Fable.UsedText + "%" : "—";
-                string summary = "Used · All " + all + " · Fable " + fable +
-                    (pace.All == null ? "" : " · All target " + WeeklyPace.Percent(pace.All.Used, "0.0")) +
-                    (old || expired || problem != null ? " · Cached" : "");
-                tray.Text = summary.Length <= 63 ? summary : summary.Substring(0, 62) + "…";
+                string summary = string.Join("  ", views.Select(v => v.Spec.Name + " " + Display.Percent(v.Quota, now)));
+                if (sources.ContainsKey("codex"))
+                {
+                    var count = Display.ResetCount(sources["codex"].Latest, now);
+                    summary += "  R" + (count.HasValue ? count.Value.ToString() : "-");
+                }
+                if (stale) summary = "* " + summary;
+                tray.Text = summary.Length <= 63 ? summary : summary.Substring(0, 62) + ".";
             }
         }
 
@@ -581,7 +641,7 @@ namespace Clockwork
         {
             closing = true;
             clock.Stop();
-            lifetime.Cancel();
+            foreach (string key in sources.Keys.ToArray()) RemoveSource(key);
             SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
             SystemEvents.PowerModeChanged -= OnPower;
             Persist();
