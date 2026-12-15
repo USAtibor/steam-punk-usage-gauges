@@ -33,19 +33,25 @@ namespace Clockwork
     internal static class GeminiUsage
     {
         internal const string Title = "Antigravity \u00b7 Gemini models (including Neon)";
-        // This preview supports the specific Google-signed Windows x64 build checked
-        // against Google's release manifest. Never execute an arbitrary PATH hit.
-        private const string GoogleSha256 = "5E7A6620D8B46F020381B7E0B39B40EB962714E6C41F603DBB3311085C8EFD66";
+        internal const string SupportedCli = "Antigravity CLI 1.5.30 or 1.5.31 for Windows x64";
+        // Google-signed Windows x64 builds checked against Google's release manifest.
+        // Never execute an arbitrary PATH hit or trust a version string alone.
+        private const string Sha256V1530 = "5E7A6620D8B46F020381B7E0B39B40EB962714E6C41F603DBB3311085C8EFD66";
+        private const string Sha256V1531 = "398EBCCB80F95B5F181B8217EFAA871D32EF98B4675B1D1188327102325E9C8B";
         internal static bool MatchesRelease(Stream file)
         {
             using (var hash = SHA256.Create())
-                return BitConverter.ToString(hash.ComputeHash(file)).Replace("-", "") == GoogleSha256;
+            {
+                string digest = BitConverter.ToString(hash.ComputeHash(file)).Replace("-", "");
+                return digest == Sha256V1530 || digest == Sha256V1531;
+            }
         }
 
         internal static Reading Read(CancellationToken cancel)
         {
             cancel.ThrowIfCancellationRequested();
             var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            bool unsupported = false;
             foreach (var dir in new[] { Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bin"), Path.Combine(local, "agy", "bin") })
             {
                 if (!ClaudeUsage.LocalInstallDirectory(dir)) continue;
@@ -53,14 +59,20 @@ namespace Clockwork
                 if (!File.Exists(file)) continue;
                 using (var locked = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
-                    if (!MatchesRelease(locked)) continue;
+                    if (!MatchesRelease(locked))
+                    {
+                        unsupported = true;
+                        continue;
+                    }
                     string home = Path.Combine(local, "SteamPunkUsageGauges", "GoogleQuota");
                     return CheckQuota(delegate(string arguments) {
                         return Run(Command(file, arguments, home), cancel);
                     });
                 }
             }
-            throw new UsageProblem("Google CLI unavailable", "This preview requires Google's Antigravity CLI 1.5.30 for Windows x64. Right-click to enter a local reading.", true);
+            throw new UsageProblem(unsupported ? "Unrecognized Antigravity CLI build" : "Antigravity CLI missing",
+                "This widget supports " + SupportedCli + ". " +
+                "Right-click and choose Gemini in Antigravity to enter a local reading.", true);
         }
 
         private static UsageProblem UnsafeProfile()
@@ -89,6 +101,9 @@ namespace Clockwork
                     name.StartsWith("HIGGSFIELD_") || name == "GOOGLE_API_KEY" || name == "GOOGLE_APPLICATION_CREDENTIALS")
                     env.Remove(key);
             }
+            // A background update during a quota check could replace the verified
+            // binary with an unsupported build. Only opt out for this child process.
+            env["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true";
             env["USERPROFILE"] = env["HOME"] = home;
             env["APPDATA"] = Path.Combine(home, "AppData", "Roaming");
             env["LOCALAPPDATA"] = Path.Combine(home, "AppData", "Local");
@@ -105,7 +120,7 @@ namespace Clockwork
 
         internal static Reading CheckQuota(Func<string, string> invoke)
         {
-            // Pinned CLI 1.5.30 prints these exact messages for an empty profile.
+            // Both supported builds print these exact messages for an empty profile.
             // A failed or unfamiliar result must never fall through to usage.
             if (invoke("mcp list").Trim() != "No MCP servers configured." ||
                 invoke("plugin list").Trim() != "No plugins installed.") throw UnsafeProfile();

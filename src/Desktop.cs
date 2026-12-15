@@ -20,6 +20,7 @@ namespace Clockwork
         public int? X { get; set; }
         public int? Y { get; set; }
         public bool Compact { get; set; }
+        public bool WatchSound { get; set; }
         public GaugePlan Layout { get; set; }
         public bool GeminiAuto { get; set; }
         public GeminiSnapshot Gemini { get; set; }
@@ -82,7 +83,7 @@ namespace Clockwork
         [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(System.Drawing.Point p, uint flags);
         [DllImport("Shcore.dll")] private static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint x, out uint y);
 
-        private static Rectangle Bounds(Window window)
+        internal static Rectangle Bounds(Window window)
         {
             RectI native;
             if (GetWindowRect(new WindowInteropHelper(window).Handle, out native))
@@ -114,6 +115,31 @@ namespace Clockwork
             double scale = Scale(area);
             int width = (int)Math.Ceiling(w.Width*scale), height = (int)Math.Ceiling(w.Height*scale);
             Move(w, Fit(area, prefs.X ?? (area.Right - width - (int)(24*scale)), prefs.Y ?? (area.Top + (int)(24*scale)), width, height));
+        }
+        internal static System.Drawing.Point WatchPosition(Rectangle area, int width, int height, double scale)
+        {
+            int gap = (int)Math.Round(12 * scale);
+            return Fit(area, area.Right - width - gap, area.Bottom - height - gap, width, height);
+        }
+        internal static void DockWatch(Window w)
+        {
+            // Use physical pixels for both the HWND and the work area, including taskbars on other edges.
+            var screen = Forms.Screen.PrimaryScreen;
+            var rect = Bounds(w);
+            if (screen == null || rect.Width <= 0 || rect.Height <= 0) return;
+            var area = screen.WorkingArea;
+            var p = WatchPosition(area, rect.Width, rect.Height, Scale(area));
+            if (p != rect.Location) Move(w, p);
+        }
+        internal static void Restore(Window w, Rectangle previous, Rectangle previousArea)
+        {
+            if (previous.IsEmpty) return;
+            var area = Forms.Screen.FromRectangle(previous).WorkingArea;
+            var rect = Bounds(w);
+            // Respect a deliberately overhanging instrument unless the display configuration changed.
+            var p = area == previousArea ? previous.Location :
+                Fit(area, previous.Left, previous.Top, rect.Width, rect.Height);
+            if (p != rect.Location) Move(w, p);
         }
         internal static void Clamp(Window w)
         {

@@ -27,7 +27,9 @@ namespace Clockwork
                 date.SelectedDate = local.Date;
                 time.Text = local.ToString("HH:mm:ss");
             }
-            var auto = Label("Every five minutes, Google\\u2019s Antigravity CLI checks your shared Gemini allowance, including Neon. A separate profile keeps your integrations out of the check. The meter stops if it finds any MCP servers or plugins.", 12.5, "Ink");
+            var auto = Label("Automatic checks require " + GeminiUsage.SupportedCli + ". " +
+                "The meter checks your shared Gemini allowance, including Neon, every five minutes. " +
+                "Checks stop if the separate profile has any MCP servers or plugins.", 12.5, "Ink");
             auto.TextWrapping = TextWrapping.Wrap;
             auto.Margin = new Thickness(0, 3, 0, 8);
             Body.Children.Add(auto);

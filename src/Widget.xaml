@@ -27,6 +27,7 @@
             <Border x:Name="focus" Margin="2" BorderThickness="1" BorderBrush="Transparent" CornerRadius="6" IsHitTestVisible="False"/>
           </Grid>
           <ControlTemplate.Triggers>
+            <Trigger Property="Tag" Value="Clasp"><Setter TargetName="focus" Property="CornerRadius" Value="15"/></Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="focus" Property="BorderBrush" Value="{DynamicResource LightMetal}"/></Trigger>
             <Trigger Property="IsPressed" Value="True"><Setter TargetName="hardware" Property="RenderTransform"><Setter.Value><TranslateTransform Y="0.8"/></Setter.Value></Setter></Trigger>
           </ControlTemplate.Triggers>
@@ -98,6 +99,48 @@
     </Style>
   </Grid.Resources>
   <Canvas x:Name="Deck">
+    <Button x:Name="Fold" Tag="Clasp" Panel.ZIndex="5" Style="{StaticResource HardwareButton}"
+            AutomationProperties.Name="Fold to pocket watch" AutomationProperties.AcceleratorKey="Ctrl+W"
+            ToolTip="Fold to pocket watch  (Ctrl+W)" ToolTipService.InitialShowDelay="300">
+      <Grid Width="23" Height="23" IsHitTestVisible="False">
+        <Ellipse Stroke="#311C0B" StrokeThickness="1.1">
+          <Ellipse.Fill>
+            <LinearGradientBrush StartPoint="0.21,0" EndPoint="0.7,1">
+              <GradientStop Offset="0" Color="#FFF3C0"/>
+              <GradientStop Offset=".24" Color="#D39D51"/>
+              <GradientStop Offset=".55" Color="#714620"/>
+              <GradientStop Offset=".85" Color="#F4D589"/>
+              <GradientStop Offset="1" Color="#936333"/>
+            </LinearGradientBrush>
+          </Ellipse.Fill>
+        </Ellipse>
+        <Ellipse Margin="2.6" Stroke="#392816" StrokeThickness=".95">
+          <Ellipse.Style>
+            <Style TargetType="Ellipse">
+              <Setter Property="Fill">
+                <Setter.Value>
+                  <RadialGradientBrush GradientOrigin=".35,.18">
+                    <GradientStop Offset="0" Color="#206255"/>
+                    <GradientStop Offset=".94" Color="#06231E"/>
+                  </RadialGradientBrush>
+                </Setter.Value>
+              </Setter>
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                  <Setter Property="Fill" Value="#14816B"/>
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Ellipse.Style>
+        </Ellipse>
+        <Canvas>
+          <Ellipse Canvas.Left="9.45" Canvas.Top="4.7" Width="4.1" Height="3.6" Stroke="#FFE6A6" StrokeThickness="1.25"/>
+          <Rectangle Canvas.Left="10.2" Canvas.Top="7.25" Width="2.6" Height="2" Fill="#FFF0BD"/>
+          <Ellipse Canvas.Left="6.75" Canvas.Top="8.25" Width="9.5" Height="9.5" Fill="#E5BC72" Stroke="#FFF0B9" StrokeThickness="1"/>
+          <Path Data="M11.5,10.2 L11.5,13 L13.7,14" Stroke="#423215" StrokeThickness="1.2" StrokeLineJoin="Round"/>
+        </Canvas>
+      </Grid>
+    </Button>
     <Button x:Name="Options" Panel.ZIndex="2" Width="26" Height="26" Style="{StaticResource HardwareButton}"
             AutomationProperties.Name="Instrument options" ToolTip="Instrument options · appearance, pin and size"/>
     <Button x:Name="Refresh" Panel.ZIndex="2" Width="26" Height="26" Style="{StaticResource HardwareButton}" AutomationProperties.Name="Refresh usage"/>

@@ -175,7 +175,6 @@ namespace Clockwork
 
         private static void Preview(string directory, BitmapSource[] skins)
         {
-            Directory.CreateDirectory(directory);
             const int columns = 2, cellWidth = 680, rowHeight = 254, margin = 16, header = 44;
             int w = columns * cellWidth + margin * 2;
             int h = header + ((skins.Length + columns - 1) / columns) * rowHeight + margin * 2 + 17;
@@ -248,9 +247,13 @@ namespace Clockwork
             string folder = Path.Combine(Path.GetTempPath(), "Gauges-Test-" + Guid.NewGuid().ToString("N"));
             var exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
             var before = Environment.GetEnvironmentVariable("USERPROFILE");
+            var updateSetting = Environment.GetEnvironmentVariable("AGY_CLI_DISABLE_AUTO_UPDATE");
             try
             {
                 var child = GeminiUsage.Command(exe, "--gemini-fixture", folder);
+                Check(child.EnvironmentVariables["AGY_CLI_DISABLE_AUTO_UPDATE"] == "true" &&
+                    Environment.GetEnvironmentVariable("AGY_CLI_DISABLE_AUTO_UPDATE") == updateSetting,
+                    "Only the meter's quota process opts out of CLI self-updates");
                 Check(child.EnvironmentVariables["USERPROFILE"] == folder && child.EnvironmentVariables["HOME"] == folder &&
                     child.WorkingDirectory == Path.Combine(folder, "work") && !child.UseShellExecute &&
                     child.EnvironmentVariables["TMP"] == Path.Combine(folder, "temp") &&
@@ -406,9 +409,10 @@ namespace Clockwork
             saved.Layout.MainColumns = 2;
             saved.Layout.Items[0].Compact = false;
             saved.GeminiAuto = true;
+            saved.WatchSound = true;
             Check(saved.Save(), "Save custom layouts");
             var loaded = Preferences.Load();
-            Check(loaded.Layout.Items.Count == 5 && loaded.Layout.Items[1].Id == extra.Id && loaded.GeminiAuto &&
+            Check(loaded.Layout.Items.Count == 5 && loaded.Layout.Items[1].Id == extra.Id && loaded.GeminiAuto && loaded.WatchSound &&
                 loaded.Layout.MainColumns == 2 && loaded.Layout.Visible(true).Length == 2, "Both layout selections, order, columns and Google mode survive a restart");
             var reading = LocalUsage.Manual(loaded.Layout.Items[1]);
             Check(reading.All.Used == 80 && !reading.All.Reset.HasValue, "Convert remaining credits to used without inventing a reset");
@@ -524,6 +528,8 @@ namespace Clockwork
                     face["gemini"].Dial.Used == 24.6m && face["gemini"].Plate.IsVisible && face.Options.IsVisible && face.Refresh.IsVisible,
                     "One active source and a complete single dial");
                 Check(PegAt(face, face["gemini"].Peg, face["gemini"].Seat, 25), "Single peg tracks the chosen service");
+                Check(face.Fold.IsVisible && Canvas.GetTop(face.Fold) > face["gemini"].Seat.Y + face["gemini"].Seat.Radius &&
+                    Canvas.GetTop(face.Fold) + face.Fold.Height <= Canvas.GetTop(face.Options), "Single clasp clears the dial and controls");
                 if (directory != null) Save(Render(widget.Face, 2), Path.Combine(directory, "Solo-" + skin.Id + ".png"));
             }
             widget.ChooseSkin(Skin.Find("deco"));
@@ -585,8 +591,119 @@ namespace Clockwork
             widget.ApplyLayout(GaugePlan.Default(), false);
         }
 
+        private static void WatchChecks(Widget widget, Reading claude, Reading codex, Reading gemini, DateTimeOffset now, string directory)
+        {
+            var area = new System.Drawing.Rectangle(60, 0, 1860, 1040);
+            Check(Desktop.WatchPosition(area, 92, 112, 1) == new System.Drawing.Point(1816, 916),
+                "Closed watch clears the taskbar");
+            area = new System.Drawing.Rectangle(-2560, -120, 2560, 1400);
+            Check(Desktop.WatchPosition(area, 138, 168, 1.5) == new System.Drawing.Point(-156, 1094),
+                "Inset scales with DPI on an offset monitor");
+            Check(Desktop.WatchPosition(new System.Drawing.Rectangle(5, 9, 80, 60), 92, 112, 1) == new System.Drawing.Point(5, 9),
+                "Keep the watch reachable on a tiny work area");
+
+            var before = Desktop.Bounds(widget);
+            var skin = widget.Instrument.Skin;
+            var pin = widget.Topmost;
+            var sources = widget.Views(now).Select(v => v.Source).ToArray();
+            widget.Instrument.Fold.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            var watch = widget.Watch;
+            Check(watch != null && watch.IsVisible && !widget.IsVisible && !watch.ShowInTaskbar,
+                "The clasp opens only a floating watch");
+            widget.Fold();
+            Check(widget.Watch == watch && watch.Light == PocketWatch.PaceLight.Red &&
+                watch.Lid.ToolTip.ToString().Contains("Codex"), "One closed watch, with the highest pace warning");
+            widget.ShowSample(null, now, null, gemini);
+            Check(watch.Light == PocketWatch.PaceLight.Emerald && watch.Lid.ToolTip.ToString().Contains("Gemini"),
+                "A live on-pace dial remains usable without other sources");
+            var cover = Render(watch.Lid, 3);
+            byte[] corner = new byte[4];
+            cover.CopyPixels(new Int32Rect(0, 0, 1, 1), corner, 4, 0);
+            Check(corner[3] == 0 && watch.Width == 92 && watch.Height == 112, "The cover has no window frame or opaque corners");
+            if (directory != null) Save(cover, Path.Combine(directory, "Pocket-Watch.png"));
+            var local = new Reading { All = new Allowance { Used = 51, Reset = now.AddDays(3.5) }, AsOf = now };
+            widget.ShowSample(local, now);
+            Check(watch.Light == PocketWatch.PaceLight.Amber, "A small weekly overrun lights amber");
+            local.All.Used = 60;
+            widget.ShowSample(local, now);
+            Check(watch.Light == PocketWatch.PaceLight.Red, "Ten points over pace lights red");
+            local.All.Used = 50;
+            widget.ShowSample(local, now);
+            Check(watch.Light == PocketWatch.PaceLight.Emerald, "Exactly on target lights green");
+            local.Cached = true;
+            widget.ShowSample(local, now);
+            Check(watch.Light == PocketWatch.PaceLight.Unknown, "Cached data cannot claim a fresh green light");
+            local.Cached = false;
+            local.All.Reset = null;
+            widget.ShowSample(local, now);
+            Check(watch.Light == PocketWatch.PaceLight.Unknown, "No invented weekly goal without a reset");
+            local.All.Used = 100;
+            widget.ShowSample(local, now);
+            Check(watch.Light == PocketWatch.PaceLight.Red, "Even an undated allowance can be exhausted");
+            widget.ShowSample(null, now);
+            Check(watch.Light == PocketWatch.PaceLight.Unknown && watch.Lid.ToolTip.ToString().Contains("No current reading"),
+                "Missing readings clear the previous warning");
+            widget.ShowSample(claude, now, codex, gemini);
+            watch.Lid.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Check(widget.Watch == null && widget.IsVisible && Desktop.Bounds(widget) == before &&
+                widget.Topmost == pin && widget.Instrument.Skin == skin, "Restore preserves native coordinates, size, skin and pin");
+            Check(sources.SequenceEqual(widget.Views(now).Select(v => v.Source)) && widget.Instrument["codex"].Dial.Used == 56,
+                "Folding never reconnects services or discards refreshed readings");
+            var menu = widget.CreateMenu(null);
+            var item = menu.Items.OfType<MenuItem>().Single(m => m.Header.ToString().StartsWith("Fold to pocket"));
+            item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Check(widget.Watch != null && !widget.IsVisible, "The menu can fold the instrument again");
+            widget.Reveal();
+            Check(widget.Watch == null && widget.IsVisible && Desktop.Bounds(widget) == before,
+                "Tray or second launch restores without leaving a stray watch");
+        }
+
+        private static void MonitorChecks()
+        {
+            // Run the real placement code against the attached monitors without showing test UI.
+            var primary = System.Windows.Forms.Screen.PrimaryScreen;
+            if (primary == null) return;
+            var original = System.Windows.Forms.Screen.AllScreens.FirstOrDefault(s => !s.Primary) ?? primary;
+            var area = original.WorkingArea;
+            var prefs = new Preferences { Compact = true, Pinned = false, Size = 80, X = area.Left + 33, Y = area.Top + 41 };
+            var widget = new Widget(prefs, false)
+            {
+                Left = -15000, Top = -15000, Opacity = 0, ShowInTaskbar = false, ShowActivated = false
+            };
+            widget.Show();
+            Desktop.Place(widget, prefs);
+            widget.Dispatcher.Invoke(new Action(delegate {}), DispatcherPriority.ApplicationIdle);
+            var initial = Desktop.Bounds(widget);
+            Check(area.Contains(initial.Location), "Place the sample gauges on the original display");
+            for (int i = 0; i < 3; i++)
+            {
+                widget.Fold();
+                var watch = widget.Watch;
+                watch.Opacity = 0;
+                Desktop.DockWatch(watch);
+                watch.Dispatcher.Invoke(new Action(delegate {}), DispatcherPriority.ApplicationIdle);
+                Desktop.DockWatch(watch);
+                var dock = Desktop.Bounds(watch);
+                int dx = primary.WorkingArea.Right - dock.Right, dy = primary.WorkingArea.Bottom - dock.Bottom;
+                Check(primary.WorkingArea.Contains(dock) && dx == dy && dx > 0 && dx < dock.Width / 3,
+                    "Floating watch clears the real primary taskbar with equal margins");
+                foreach (var point in new[] { new Point(46, 61), new Point(46, 78), new Point(70, 60) })
+                {
+                    var hit = watch.InputHitTest(point) as DependencyObject;
+                    Check(hit != null && (hit == watch.Lid || watch.Lid.IsAncestorOf(hit)), "Center, jewel and rim are all part of the lid button");
+                }
+                watch.Lid.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                widget.Dispatcher.Invoke(new Action(delegate {}), DispatcherPriority.ApplicationIdle);
+                Check(Desktop.Bounds(widget) == initial && !widget.Topmost && widget.Active.Length == 3 && prefs.Size == 80,
+                    "Repeated watch clicks restore exact monitor position and compact layout");
+                if (i == 0) Console.WriteLine("Monitor test: {0} -> {1} -> {2}", initial, dock, Desktop.Bounds(widget));
+            }
+            widget.Close();
+        }
+
         private static void WindowChecks(string directory)
         {
+            if (directory != null) Directory.CreateDirectory(directory);
             var app = new Application
             {
                 ShutdownMode = ShutdownMode.OnExplicitShutdown
@@ -630,6 +747,7 @@ namespace Clockwork
             };
             widget.ShowSample(sample, now, cx, gm);
             var face = widget.Instrument;
+            WatchChecks(widget, sample, cx, gm, now, directory);
             var frames = new BitmapSource[Skin.AllSkins.Length];
             for (int i = 0; i < frames.Length; i++)
             {
@@ -639,6 +757,8 @@ namespace Clockwork
                 {
                 }), DispatcherPriority.ApplicationIdle);
                 Check(face.Skin == Skin.AllSkins[i], "Registered full housing is mounted");
+                Check(face.Fold.IsVisible && face.Fold.IsEnabled && Canvas.GetLeft(face.Fold) > face["fable"].Seat.X + face["fable"].Seat.Radius &&
+                    Canvas.GetLeft(face.Fold) + face.Fold.Width < face["codex"].Seat.X - face["codex"].Seat.Radius, "Clasp fits the bridge on " + face.Skin.Id);
                 Check(Math.Abs(face["claude"].Dial.Needle - 32) < .001 && Math.Abs(face["fable"].Dial.Needle - 81.4) < .001, "Each analog hand shows the percentage used");
                 Check(AutomationProperties.GetName(face["claude"].Dial).Contains("32% used") && face["claude"].Dial.ToolTip.ToString().Contains("under pace") &&
                     face["fable"].Dial.ToolTip.ToString().Contains("over pace"), "Accessible values and tooltips match the usage comparison");
@@ -795,7 +915,11 @@ namespace Clockwork
             if (directory != null) Save(Render(setup, 2), Path.Combine(directory, "Concept-V4-Gemini.png"));
             settings.Close();
             LayoutChecks(widget, sample, cx, gm, now, directory);
+            widget.Fold();
+            var lastWatch = widget.Watch;
             widget.Close();
+            Check(!lastWatch.IsVisible && !widget.IsVisible && widget.Watch == null, "Exit while folded closes both windows");
+            MonitorChecks();
             app.Shutdown();
         }
 

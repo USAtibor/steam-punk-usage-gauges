@@ -2,19 +2,38 @@
 
 Track **Claude, Fable, Codex and Gemini** in one Windows desktop widget. Each needle shows how much of your weekly allowance you've used. The colored peg shows where you'd be at an even pace. When the needle passes the peg, you're spending faster than planned.
 
-**[Download V4 for Windows](https://github.com/USAtibor/steam-punk-usage-gauges/releases/download/v4.0.0-beta.1/SteamPunkUsageGauges-ConceptV4.zip)** · Free · [4.0.0 Beta 1](https://github.com/USAtibor/steam-punk-usage-gauges/releases/tag/v4.0.0-beta.1) · [SHA-256](https://github.com/USAtibor/steam-punk-usage-gauges/releases/download/v4.0.0-beta.1/SHA256SUMS.txt) · [Eight skins](#instrument-skins)
+**[Download 4.1 Beta 1 for Windows](https://github.com/USAtibor/steam-punk-usage-gauges/releases/download/v4.1.0-beta.1/SteamPunkUsageGauges-ConceptV4.zip)** · Free · [Release notes](https://github.com/USAtibor/steam-punk-usage-gauges/releases/tag/v4.1.0-beta.1) · [SHA-256](https://github.com/USAtibor/steam-punk-usage-gauges/releases/download/v4.1.0-beta.1/SHA256SUMS.txt) · [Eight skins](#instrument-skins)
 
 ![Four brass dials in Deco Dynamo with weekly usage, pace pegs, a Codex reset counter and the Gemini countdown](docs/Concept-V4.png)
 
 *All screenshots and the animation use sample readings.*
 
+**New in 4.1 Beta 1** · Fold the gauges into a pocket watch with **Ctrl+W**. If an Antigravity update left your Gemini dial blank, this build restores automatic readings with CLI 1.5.31 and still supports 1.5.30.
+
+## Pocket Watch mode
+
+<img align="right" src="docs/Pocket-Watch.png" width="110" alt="Closed brass pocket watch with a green pace jewel">
+
+Click the brass clasp between the dials or press **Ctrl+W**. With a single dial, look for the clasp below it. The watch floats above other windows at the bottom right of your primary screen, clear of the taskbar. Click the watch to restore your layout, size and position on the original monitor. If that monitor is disconnected, the gauges return on a connected screen.
+
+Usage keeps refreshing while the watch is closed. Hover to see individual readings. Right-click to enable the optional **Watch sound**. The jewel shows the most urgent current reading in your active layout and skips stale readings.
+
+| Jewel | Meaning |
+| --- | --- |
+| Green | At or below your weekly pace. |
+| Amber | Above pace by less than 10 percentage points. |
+| Red | At least 10 percentage points over pace, or out of allowance. |
+| Gray | No current weekly pace is available. |
+
 ## Start on Windows
 
-1. On Windows 10 or 11 with .NET Framework 4.8, extract the entire ZIP into its own folder. Upgrading from [2.4 Beta 1](https://github.com/USAtibor/steam-punk-usage-gauges/releases/tag/v2.4.0-beta.1)? V4 keeps separate settings.
+1. On Windows 10 or 11 with .NET Framework 4.8, extract the entire ZIP into its own folder.
 2. Open `SteamPunkUsageGauges-ConceptV4.exe`. Right-click the widget and choose **Manage services** or press **Ctrl+M**.
 3. Check the dials you want, then choose **Apply layout**. Hover over the jewel to check each connection. After signing in to a client, press **F5**.
 
-**V4 is an unsigned beta.** Microsoft Defender found no threats in the V4 archive and executable on December 13, 2026, with intelligence version 1.465.72.0. Both hashes matched after scanning. [Microsoft's earlier review](https://github.com/USAtibor/steam-punk-usage-gauges/issues/1) covered the 2.4 executable only. Keep protection enabled. If a download is flagged, leave it quarantined and [report the version and detection name](https://github.com/USAtibor/steam-punk-usage-gauges/issues/new) without personal data.
+**Upgrading from 4.0** · Choose **Exit** from the old widget's menu. Back up its folder, then extract the new ZIP into that folder. Keep `GaugesConceptV4.settings.json` and any existing `bin` folder in place. Your layout and Gemini mode carry over. Open the new EXE and press **F5** to refresh.
+
+**4.1 Beta 1 is unsigned.** See the [release notes](https://github.com/USAtibor/steam-punk-usage-gauges/releases/tag/v4.1.0-beta.1) for the Windows ZIP checksum and the Microsoft Defender scan results for this build. Keep protection enabled. If a download is flagged, leave it quarantined and [report the version and detection name](https://github.com/USAtibor/steam-punk-usage-gauges/issues/new) without personal data.
 
 ## Choose your layout
 
@@ -46,9 +65,13 @@ Only the active layout checks usage. Each client handles its own sign-in. The ac
 <details>
 <summary>Gemini setup and troubleshooting</summary>
 
-**Automatic checks** require [Google Antigravity](https://antigravity.google/docs/install/) sign-in on Windows and Google's Windows x64 [Antigravity CLI](https://antigravity.google/docs/cli/reference/) 1.5.30, installed separately. Open **Gemini in Antigravity** and select **Turn on automatic checks**.
+**Automatic checks** require [Google Antigravity](https://antigravity.google/docs/install/) sign-in on Windows and Google's Windows x64 [Antigravity CLI](https://antigravity.google/docs/cli/reference/) 1.5.30 or 1.5.31, installed separately. Open **Gemini in Antigravity** and select **Turn on automatic checks**.
 
-V4 looks for `bin\agy.exe` beside the widget or `%LOCALAPPDATA%\agy\bin\agy.exe`. It verifies the supported binary's SHA-256 before use. Other versions need a new verified build. The CLI runs in its own home and working directory under `%LOCALAPPDATA%\SteamPunkUsageGauges\GoogleQuota`. Checks stop if the CLI cannot confirm that its separate profile has no MCP servers or plugins.
+<img src="docs/Concept-V4-Gemini.png" width="455" alt="Gemini settings with the automatic checks button and fields for a manual weekly reading">
+
+The widget looks for `bin\agy.exe` beside the EXE or `%LOCALAPPDATA%\agy\bin\agy.exe`. It verifies the file's SHA-256 before use and [disables CLI self-updates](https://antigravity.google/docs/cli-troubleshooting/) only during its own checks. Your usual CLI sessions keep their update settings. If another program replaces the file and the jewel reports **Unrecognized Antigravity CLI build**, use a widget version that supports the new build or enter a manual reading.
+
+The CLI runs in its own home and working directory under `%LOCALAPPDATA%\SteamPunkUsageGauges\GoogleQuota`. Checks stop if the CLI cannot confirm that its separate profile has no MCP servers or plugins.
 
 The dial uses the `gemini-weekly` bucket from `agy usage --json`. The five-hour limit appears in the details panel when available. A dash means the weekly reading is unavailable. The peg appears when Google reports a usable reset time.
 
@@ -92,6 +115,7 @@ The **Codex resets** counter glows green when a reset is available. **00** means
 | --- | --- |
 | **Ctrl+M** | Add, hide, reorder or edit dials. |
 | **Ctrl+D** | Switch between Main and Compact. |
+| **Ctrl+W** or the brass clasp | Fold the gauges into a pocket watch. Click the watch to restore them. |
 | **Ctrl+T** or a pace peg | Open usage and reset details. |
 | **F5** or the jewel | Refresh active connections. Account checks normally run every five minutes, with a 30-second cooldown for manual refreshes. Hover for details if the jewel turns amber. |
 | **Ctrl+P** | Toggle always on top. |
@@ -121,12 +145,12 @@ The five Brassworks variations used its blank housing as a reference in Higgsfie
 
 The widget asks the local Claude Code client for `get_usage` and the local Codex CLI for `account/rateLimits/read` over standard input and output. The Google CLI is optional. The clients handle their own authentication and network requests. The widget sends no prompts, makes no reset or purchase requests, and has no developer-operated server. It keeps automatic readings in memory. It does not open credential files or save raw responses. The installed clients manage their own local state.
 
-The widget saves appearance, layout, position, pin and schedule choices, Google connection mode, custom dial names and file paths, and any manual values and timestamps in `GaugesConceptV4.settings.json` beside the executable, or in `%LOCALAPPDATA%\SteamPunkUsageGauges\ConceptV4.settings.json`. Keep your settings file private. This is an independent project. No client executables, credentials or personal settings are bundled in the Windows ZIP.
+The widget saves appearance, layout, position, pin, watch sound and schedule choices, Google connection mode, custom dial names and file paths, and any manual values and timestamps in `GaugesConceptV4.settings.json` beside the executable, or in `%LOCALAPPDATA%\SteamPunkUsageGauges\ConceptV4.settings.json`. Keep your settings file private. This is an independent project. No client executables, credentials or personal settings are bundled in the Windows ZIP.
 
 ## Build and test
 
-Run `.\Build.ps1 -Verify` in PowerShell. It uses the Windows .NET Framework compiler, tests layout, service and desktop controls and simulates Codex and Google CLI responses over redirected pipes without starting those clients. Tests also verify that an unexpected integration blocks a Google quota request. To render sample screenshots, add `-PreviewDirectory .\obj\preview`. To check a signed-in client, add `-Live` for Claude or `-LiveCodex` for Codex. The optional Codex check reports which fields are available without printing account data.
+Run `.\Build.ps1 -Verify` in PowerShell. It uses the Windows .NET Framework compiler, tests layout, service, pocket watch and desktop controls and simulates Codex and Google CLI responses over redirected pipes without starting those clients. Tests also verify that an unexpected integration blocks a Google quota request. To render sample screenshots, add `-PreviewDirectory .\obj\preview`. To check a signed-in client, add `-Live` for Claude or `-LiveCodex` for Codex. The optional Codex check reports which fields are available without printing account data.
 
-Use `.\Test-Release.ps1 -Package <zip> -Executable <exe> -ChecksumFile <SHA256SUMS.txt>` to check a prepared ZIP. This verifies the expected entries and hashes, runs Microsoft Defender on the ZIP and standalone EXE, then checks the files again. Results apply only to the files and definitions tested. Keep protection enabled and leave any flagged file quarantined.
+The Windows ZIP contains `SteamPunkUsageGauges-ConceptV4.exe`, [the Windows guide](docs/Windows.txt) as `README.txt`, and `LICENSE.txt`. Use `.\Test-Release.ps1 -Package <zip> -Executable <exe> -ChecksumFile <SHA256SUMS.txt>` to check a prepared ZIP. This verifies the expected entries and hashes, runs Microsoft Defender on the ZIP and standalone EXE, then checks the files again. Results apply only to the files and definitions tested. Keep protection enabled and leave any flagged file quarantined.
 
 [License](LICENSE.txt)

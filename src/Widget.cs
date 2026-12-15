@@ -56,6 +56,8 @@ namespace Clockwork
         private Gallery gallery;
         private PaceWindow paceWindow;
         private string selectedDial;
+        internal PocketWatch Watch { get; private set; }
+        private System.Drawing.Rectangle expandedBounds, expandedArea;
         private void RemoveSource(string id)
         {
             if (!sources.Remove(id)) return;
@@ -89,7 +91,7 @@ namespace Clockwork
             this.interactive = interactive;
             prefs.Layout = GaugePlan.Normalize(prefs.Layout);
             SyncSources(false);
-            Title = "Steam Punk Usage Gauges · Concept V4";
+            Title = "Steam Punk Usage Gauges · V4.1";
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
             AllowsTransparency = true;
@@ -107,6 +109,7 @@ namespace Clockwork
             OptionsForSize(prefs.Size);
             SetSkin(Skin.Find(prefs.Theme));
             SetPin();
+            Instrument.Fold.Click += delegate { Fold(); };
             Instrument.Options.Click += delegate
             {
                 Menu(Instrument.Options);
@@ -131,6 +134,7 @@ namespace Clockwork
                 Menu(null);
             };
             PreviewKeyDown += OnKey;
+            Closing += Shutdown;
             if (!interactive)
                 return;
             SourceInitialized += delegate
@@ -139,6 +143,7 @@ namespace Clockwork
             };
             Loaded += delegate
             {
+                if (tray != null) return;
                 Desktop.Clamp(this);
                 InstallTray();
                 SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
@@ -147,7 +152,6 @@ namespace Clockwork
                 clock.Start();
                 RefreshUsage(false);
             };
-            Closing += Shutdown;
         }
 
         private void BeginDrag(object sender, MouseButtonEventArgs e)
@@ -191,8 +195,9 @@ namespace Clockwork
         {
             Dispatcher.BeginInvoke(new Action(delegate
             {
-                if (!closing)
-                    Desktop.Clamp(this);
+                if (closing) return;
+                if (Watch != null) Desktop.DockWatch(Watch);
+                else Desktop.Clamp(this);
             }));
         }
 
@@ -233,6 +238,12 @@ namespace Clockwork
             {
                 ManageServices();
                 e.Handled = true;
+            }
+
+            if (e.Key == Key.W)
+            {
+                e.Handled = true;
+                Fold();
             }
 
             if (e.Key == Key.D)
@@ -304,7 +315,7 @@ namespace Clockwork
         {
             if (!interactive || !IsLoaded)
                 return;
-            Desktop.Remember(this, prefs);
+            if (Watch == null && IsVisible) Desktop.Remember(this, prefs);
             settingsFailed = !prefs.Save();
             if (settingsFailed)
                 RenderReadout();
@@ -401,7 +412,7 @@ namespace Clockwork
             tray = new Forms.NotifyIcon
             {
                 Icon = trayImage,
-                Text = "Steam Punk Usage Gauges · Concept V4",
+                Text = "Steam Punk Usage Gauges · V4.1",
                 Visible = true
             };
             var menu = new Forms.ContextMenuStrip();
@@ -432,13 +443,89 @@ namespace Clockwork
             };
         }
 
+        private bool AnimateWatch { get { return interactive && SystemParameters.ClientAreaAnimation; } }
+
+        private Point ClaspPivot()
+        {
+            var button = Instrument.Fold;
+            return new Point((Canvas.GetLeft(button) + button.Width / 2) / Face.Width,
+                             (Canvas.GetTop(button) + button.Height / 2) / Face.Height);
+        }
+
+        internal void Fold()
+        {
+            if (closing || Watch != null || !IsVisible || WindowState != WindowState.Normal) return;
+            if (paceWindow != null) paceWindow.Close();
+            if (gallery != null) gallery.Close();
+            dragStart = null;
+            Persist();
+            expandedBounds = Desktop.Bounds(this);
+            expandedArea = Forms.Screen.FromRectangle(expandedBounds).WorkingArea;
+
+            var watch = new PocketWatch((Style)Face.FindResource("HardwareButton"), interactive) { Icon = Icon };
+            var menu = new ContextMenu { Style = (Style)Face.FindResource("InstrumentMenu") };
+            Instrument.Skin.Apply(menu.Resources);
+            menu.Items.Add(Item("Restore gauges", Reveal));
+            menu.Items.Add(Item("Watch sound", ToggleWatchSound, prefs.WatchSound));
+            menu.Items.Add(Item("Exit", Close));
+            watch.Lid.ContextMenu = menu;
+            watch.Closed += delegate
+            {
+                Watch = null;
+                if (closing) return;
+                var surface = (FrameworkElement)Content;
+                surface.IsHitTestVisible = true;
+                surface.RenderTransform = Transform.Identity;
+                surface.BeginAnimation(OpacityProperty, null);
+                if (!IsVisible) Show();
+                Desktop.Restore(this, expandedBounds, expandedArea);
+                if (interactive)
+                {
+                    Activate();
+                    if (Keyboard.Modifiers == ModifierKeys.Control) Instrument.Fold.Focus();
+                    if (prefs.WatchSound) PocketWatch.PlayClick();
+                }
+                if (AnimateWatch) PocketWatch.Transition(surface, ClaspPivot(), true, null);
+            };
+            Watch = watch;
+            var now = previewTime ?? DateTimeOffset.UtcNow;
+            watch.UpdateReadings(Views(now), now);
+            watch.Show();
+            if (interactive && Keyboard.Modifiers == ModifierKeys.Control) watch.Activate();
+            if (interactive && prefs.WatchSound) PocketWatch.PlayClick();
+
+            if (!AnimateWatch)
+            {
+                Hide();
+                return;
+            }
+            var dashboard = (FrameworkElement)Content;
+            dashboard.IsHitTestVisible = false;
+            PocketWatch.Transition(watch.Lid, new Point(.5, .65), true, null);
+            PocketWatch.Transition(dashboard, ClaspPivot(), false, delegate
+            {
+                if (!closing && Watch == watch) Hide();
+            });
+        }
+
+        private void ToggleWatchSound()
+        {
+            prefs.WatchSound = !prefs.WatchSound;
+            if (interactive && prefs.WatchSound) PocketWatch.PlayClick();
+            Persist();
+        }
+
         internal void Reveal()
         {
-            if (!IsVisible)
-                Show();
-            if (WindowState == WindowState.Minimized)
-                WindowState = WindowState.Normal;
-            Activate();
+            if (closing) return;
+            if (Watch != null)
+            {
+                Watch.Close();
+                return;
+            }
+            if (!IsVisible) Show();
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            if (interactive) Activate();
         }
 
         private MenuItem Item(string title, Action click = null, bool? check = null)
@@ -492,6 +579,8 @@ namespace Clockwork
             menu.Items.Add(sizes);
             menu.Items.Add(Item("Always on top", TogglePin, prefs.Pinned));
             menu.Items.Add(Item("Compact layout (Ctrl+D)", ToggleCompact, prefs.Compact));
+            menu.Items.Add(Item("Fold to pocket watch (Ctrl+W)", Fold));
+            menu.Items.Add(Item("Watch sound", ToggleWatchSound, prefs.WatchSound));
             var goals = Item("Claude pace schedule");
             goals.Items.Add(Item("Use each allowance’s reset", delegate { ChooseSchedule(false); }, !prefs.SaturdayGoal));
             goals.Items.Add(Item("Saturday at 7 PM (local)", delegate { ChooseSchedule(true); }, prefs.SaturdayGoal));
@@ -567,7 +656,11 @@ namespace Clockwork
             return sources.Values.Any(s => s.Ready(now, true));
         }
 
-        private void Tick(object sender, EventArgs e) { RefreshUsage(false); }
+        private void Tick(object sender, EventArgs e)
+        {
+            if (Watch != null) Desktop.DockWatch(Watch);
+            RefreshUsage(false);
+        }
 
         private void RefreshUsage(bool manual)
         {
@@ -623,6 +716,7 @@ namespace Clockwork
                 stale || settingsFailed ? Color.FromRgb(236, 165, 72) : Color.FromRgb(91, 197, 134);
             if (settingsFailed) detail += "\nWindows could not save the display preferences.";
             Instrument.SetStatus(interactive ? "Usage and resets" : status, detail, lamp, !interactive || CanRefresh());
+            if (Watch != null) Watch.UpdateReadings(views, now);
             if (paceWindow != null) paceWindow.Update(views, now, status, detail, selectedDial);
             if (tray != null)
             {
@@ -640,6 +734,7 @@ namespace Clockwork
         private void Shutdown(object sender, CancelEventArgs e)
         {
             closing = true;
+            if (Watch != null) Watch.Close();
             clock.Stop();
             foreach (string key in sources.Keys.ToArray()) RemoveSource(key);
             SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;

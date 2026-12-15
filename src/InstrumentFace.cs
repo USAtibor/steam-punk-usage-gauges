@@ -35,7 +35,7 @@ namespace Clockwork
         }
 
         internal readonly Grid Root;
-        internal readonly Button Options, Refresh, Resets;
+        internal readonly Button Options, Refresh, Resets, Fold;
         private readonly Canvas deck;
         private readonly bool animate;
         private readonly Dictionary<string, Slot> slots = new Dictionary<string, Slot>();
@@ -53,6 +53,7 @@ namespace Clockwork
             deck = (Canvas)Root.FindName("Deck");
             Options = (Button)Root.FindName("Options");
             Refresh = (Button)Root.FindName("Refresh");
+            Fold = (Button)Root.FindName("Fold");
             Options.Content = optionsCap;
             Refresh.Content = refreshCap;
             Resets = MakeButton("HardwareButton", "Resets", "codex");
@@ -103,6 +104,7 @@ namespace Clockwork
             deck.Children.Add(Options);
             deck.Children.Add(Refresh);
             deck.Children.Add(Resets);
+            deck.Children.Add(Fold);
             Resets.Visibility = Visibility.Collapsed;
             int rows = (gauges.Length + columns - 1) / columns;
             int wide = (gauges.Length + rows - 1) / rows;
@@ -185,6 +187,12 @@ namespace Clockwork
             }
             if (controls)
             {
+                // The clasp replaces a stud on the middle bridge, or sits on the single dial's foot.
+                double claspX = x + Skin.Left.X + (n == 1 ? 0 : (n / 2 - .5) * Pitch);
+                double claspY = Skin.Id == "deco" ? 79 : Skin.Left.Y;
+                if (Skin.Id == "copper") claspY = 144;
+                if (Skin.Id == "aether") claspY = 67;
+                Center(Fold, claspX, n == 1 ? y - 31 : top + claspY, 30, 30);
                 Center(Options, left, y, 26, 26);
                 Center(Refresh, right, y, 26, 26);
             }

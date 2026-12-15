@@ -15,7 +15,7 @@ namespace Clockwork
     // Use Codex's client protocol over private pipes. Only request the quota snapshot.
     internal static class CodexUsage
     {
-        private const string Hello = "{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"steam_punk_usage_gauges\",\"title\":\"Steam Punk Usage Gauges\",\"version\":\"4.0.0\"}}}";
+        private const string Hello = "{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"steam_punk_usage_gauges\",\"title\":\"Steam Punk Usage Gauges\",\"version\":\"4.1.0\"}}}";
         private const string Ready = "{\"method\":\"initialized\"}";
         private const string Request = "{\"id\":2,\"method\":\"account/rateLimits/read\"}";
 
