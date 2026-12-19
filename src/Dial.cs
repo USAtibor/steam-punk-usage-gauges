@@ -16,7 +16,7 @@ namespace Clockwork
         private readonly bool animate;
         private Skin skin;
         private DrawingGroup scale;
-        private bool manual;
+        private bool manual, saved;
         private bool noWeeklyReset;
         internal bool NoWeeklyReset
         {
@@ -99,9 +99,10 @@ namespace Clockwork
         // state and show the full per-provider explanation on hover.
         internal void ShowStatus(UsageSource source, DateTimeOffset now)
         {
-            if (manual != source.Manual)
+            if (manual != source.Manual || saved != source.Saved)
             {
                 manual = source.Manual;
+                saved = source.Saved;
                 InvalidateVisual();
             }
             if (!Used.HasValue)
@@ -114,7 +115,7 @@ namespace Clockwork
                     InvalidateVisual();
                 }
             }
-            if (source.Manual || source.Checking || source.Stale(now))
+            if (source.Manual || saved || source.Checking || source.Stale(now))
             {
                 string help = source.Detail(now) + "\n" + ToolTip;
                 ToolTip = help;
@@ -201,7 +202,7 @@ namespace Clockwork
             dc.PushTransform(new TranslateTransform(ActualWidth / 2, ActualHeight / 2));
             dc.PushTransform(new ScaleTransform(ActualWidth / 200, ActualHeight / 200));
             dc.DrawDrawing(scale);
-            Text(dc, manual ? "MANUAL" : NoWeeklyReset ? "USED" : "THIS WEEK", Engraved, 11.3, skin.DialInk, 83.2);
+            Text(dc, saved ? "SAVED" : manual ? "MANUAL" : NoWeeklyReset ? "USED" : "THIS WEEK", Engraved, 11.3, skin.DialInk, 83.2);
             Text(dc, printed, Engraved, printed.Length > 5 ? 17.9 : 20.4, skin.Ink, 59.8);
             if (Used.HasValue)
                 DrawNeedle(dc);

@@ -91,7 +91,7 @@ namespace Clockwork
             this.interactive = interactive;
             prefs.Layout = GaugePlan.Normalize(prefs.Layout);
             SyncSources(false);
-            Title = "Steam Punk Usage Gauges · V4.1";
+            Title = "Steam Punk Usage Gauges · V4.2";
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
             AllowsTransparency = true;
@@ -120,6 +120,7 @@ namespace Clockwork
             };
             Instrument.Selected += delegate(string id) {
                 if (id == "gemini" && interactive && sources[id].Manual && sources[id].Latest == null) ConfigureGemini();
+                else if (id == "grok" && interactive && sources[id].Latest == null && !sources[id].Checking) ConfigureGrok();
                 else ShowPace(id);
             };
             PreviewMouseLeftButtonDown += BeginDrag;
@@ -412,7 +413,7 @@ namespace Clockwork
             tray = new Forms.NotifyIcon
             {
                 Icon = trayImage,
-                Text = "Steam Punk Usage Gauges · V4.1",
+                Text = "Steam Punk Usage Gauges · V4.2",
                 Visible = true
             };
             var menu = new Forms.ContextMenuStrip();
@@ -594,6 +595,7 @@ namespace Clockwork
             menu.Items.Add(Item("Open Claude usage page", delegate { OpenUsagePage("https://claude.ai/settings/usage"); }));
             menu.Items.Add(Item("Open Codex usage page", OpenCodexUsage));
             menu.Items.Add(Item("Gemini in Antigravity...", ConfigureGemini));
+            menu.Items.Add(Item("Grok weekly limit...", ConfigureGrok));
             menu.Items.Add(Item("Hide to notification area", delegate
             {
                 Persist();
@@ -631,6 +633,17 @@ namespace Clockwork
             Persist();
             RefreshUsage(false);
             RenderReadout();
+        }
+
+        private void ConfigureGrok()
+        {
+            var form = new GrokWindow(this, Instrument.Skin, prefs.Grok);
+            if (form.ShowDialog() != true) return;
+            RemoveSource("grok");
+            prefs.Grok = form.Result;
+            SyncSources(false);
+            Persist();
+            RefreshUsage(false);
         }
 
         internal void OpenCodexUsage()
@@ -678,12 +691,13 @@ namespace Clockwork
             if (!closing && !token.IsCancellationRequested) RenderReadout();
         }
 
-        internal void ShowSample(Reading sample, DateTimeOffset? at = null, Reading codexSample = null, Reading geminiSample = null)
+        internal void ShowSample(Reading sample, DateTimeOffset? at = null, Reading codexSample = null, Reading geminiSample = null, Reading grokSample = null)
         {
             if (interactive) throw new InvalidOperationException("Sample data belongs to previews only.");
             if (sources.ContainsKey("claude")) sources["claude"].Sample(sample);
             if (sources.ContainsKey("codex")) sources["codex"].Sample(codexSample);
             if (sources.ContainsKey("gemini")) sources["gemini"].Sample(geminiSample);
+            if (sources.ContainsKey("grok")) sources["grok"].Sample(grokSample);
             previewTime = at;
             RenderReadout();
         }
@@ -693,6 +707,12 @@ namespace Clockwork
         private void RenderReadout()
         {
             var now = previewTime ?? DateTimeOffset.UtcNow;
+            if (interactive && prefs.Grok != null && prefs.Grok.ReadingAt(now) == null)
+            {
+                prefs.Grok = null;
+                if (sources.ContainsKey("grok") && sources["grok"].Saved) sources["grok"].Sample(null);
+                if (IsLoaded) Persist();
+            }
             if (interactive && !prefs.GeminiAuto && prefs.Gemini != null && prefs.Gemini.ReadingAt(now) == null)
             {
                 prefs.Gemini = null;
@@ -706,6 +726,12 @@ namespace Clockwork
                 const string help = "Set up Gemini usage in Antigravity";
                 Instrument["gemini"].Plate.ToolTip = help;
                 AutomationProperties.SetName(Instrument["gemini"].Plate, help);
+            }
+            if (interactive && sources.ContainsKey("grok") && sources["grok"].Latest == null && !sources["grok"].Checking)
+            {
+                const string help = "Enter the Grok Weekly Premium Limit from Settings > Usage";
+                Instrument["grok"].Plate.ToolTip = help;
+                AutomationProperties.SetName(Instrument["grok"].Plate, help);
             }
             var connections = views.Select(g => g.Source).Distinct().ToArray();
             bool checking = connections.Any(s => s.Checking);

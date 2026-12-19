@@ -106,6 +106,7 @@ namespace Clockwork
                     continue;
                 }
                 text.Append(Display.Percent(view.Quota, now)).Append(" used");
+                if (view.Source.Saved) text.Append(" (saved)");
                 decimal used = view.Quota.Used;
                 if (used >= 100) worst = PaceLight.Red;
                 if (view.Pace == null) continue;

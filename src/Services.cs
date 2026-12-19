@@ -36,6 +36,7 @@ namespace Clockwork
                 case "claude": return "Claude Code  /  All models";
                 case "fable": return "Claude Code  /  Fable";
                 case "codex": return "ChatGPT  /  Codex and resets";
+                case "grok": return "Grok  /  Weekly Premium Limit";
                 case "gemini": return automatic ? "Antigravity  /  Gemini and Neon" : "Antigravity  /  Manual";
                 default: return FileBased ? "Local JSON file" : "Manual reading";
             }
@@ -47,6 +48,7 @@ namespace Clockwork
             {
                 case "claude": return new UsageSource("Claude", ClaudeUsage.Read);
                 case "codex": return new UsageSource("Codex", CodexUsage.Read);
+                case "grok": return GrokUsage.CreateSource(prefs.Grok, now);
                 case "gemini":
                     if (prefs.GeminiAuto) return new UsageSource(Name, GeminiUsage.Read);
                     var google = new UsageSource(Name, null);
@@ -80,6 +82,8 @@ namespace Clockwork
             var plan = new GaugePlan();
             foreach (var name in new[] { "Claude", "Fable", "Codex", "Gemini" })
                 plan.Items.Add(new GaugeSpec { Id = name.ToLowerInvariant(), Name = name, Main = true, Compact = name != "Fable" });
+            // Existing layouts opt into Grok in Manage services.
+            plan.Items.Add(new GaugeSpec { Id = "grok", Name = "Grok" });
             return plan;
         }
 
@@ -106,8 +110,20 @@ namespace Clockwork
                     known.Compact = item.Compact;
                     result.Items.Add(known);
                 }
-                else if (item.Custom && item.Id.Length <= 48 && ValidName(item.Name) && names.Add(item.Name))
-                    result.Items.Add(item.Copy());
+                else if (item.Custom && item.Id.Length <= 48 && ValidName(item.Name))
+                {
+                    var local = item.Copy();
+                    // Preserve a pre-existing manual or file-backed Grok gauge during migration.
+                    if (string.Equals(local.Name, "Grok", StringComparison.OrdinalIgnoreCase))
+                    {
+                        local.Name = "Grok local";
+                        int suffix = 2;
+                        while (names.Contains(local.Name) || value.Items.Any(other => other != null &&
+                            string.Equals(other.Name, local.Name, StringComparison.OrdinalIgnoreCase)))
+                            local.Name = "Grok local " + suffix++;
+                    }
+                    if (names.Add(local.Name)) result.Items.Add(local);
+                }
             }
             foreach (var g in builtins.Where(b => !ids.Contains(b.Id))) result.Items.Add(g);
             if (!result.Items.Any(i => i.Main)) result.Items[0].Main = true;

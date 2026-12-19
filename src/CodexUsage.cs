@@ -7,15 +7,13 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
-using System.Threading.Tasks;
-using System.Web.Script.Serialization;
 
 namespace Clockwork
 {
     // Use Codex's client protocol over private pipes. Only request the quota snapshot.
     internal static class CodexUsage
     {
-        private const string Hello = "{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"steam_punk_usage_gauges\",\"title\":\"Steam Punk Usage Gauges\",\"version\":\"4.1.0\"}}}";
+        private const string Hello = "{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"steam_punk_usage_gauges\",\"title\":\"Steam Punk Usage Gauges\",\"version\":\"4.2.0\"}}}";
         private const string Ready = "{\"method\":\"initialized\"}";
         private const string Request = "{\"id\":2,\"method\":\"account/rateLimits/read\"}";
 
@@ -129,28 +127,6 @@ namespace Clockwork
             return new UsageProblem("Codex unavailable", "Check the connection and sign-in in the Codex CLI, then press F5.");
         }
 
-        private static object Reply(Process process, int request, Stopwatch watch, CancellationToken token)
-        {
-            var json = new JavaScriptSerializer();
-            for (;;)
-            {
-                token.ThrowIfCancellationRequested();
-                int left = 45000 - (int)watch.ElapsedMilliseconds;
-                var next = process.StandardOutput.ReadLineAsync();
-                if (left <= 0 || !next.Wait(left, token))
-                    throw new UsageProblem("Codex timed out", "Codex did not return usage in 45 seconds. The meter will retry.");
-                if (next.Result == null) throw new EndOfStreamException();
-                object msg;
-                try { msg = json.DeserializeObject(next.Result); }
-                catch (ArgumentException) { continue; }
-                catch (InvalidOperationException) { continue; }
-                if (UsageReport.Field(msg, "method") != null || !object.Equals(UsageReport.Field(msg, "id"), request)) continue;
-                object error = UsageReport.Field(msg, "error");
-                if (error != null) throw Failure(UsageReport.Field(error, "code") + " " + UsageReport.Field(error, "message"));
-                return UsageReport.Field(msg, "result");
-            }
-        }
-
         internal static ProcessStartInfo Command()
         {
             return new ProcessStartInfo {
@@ -165,44 +141,9 @@ namespace Clockwork
 
         internal static Reading Read(ProcessStartInfo command, CancellationToken token)
         {
-            token.ThrowIfCancellationRequested();
-            using (var process = new Process { StartInfo = command })
-            {
-                process.Start();
-                Action stop = delegate {
-                    try { if (!process.HasExited) process.Kill(); }
-                    catch (InvalidOperationException) { }
-                    catch (System.ComponentModel.Win32Exception) { }
-                };
-                using (token.Register(stop))
-                {
-                    // Drain diagnostics so they cannot block the protocol. Never display or store their contents.
-                    var errors = process.StandardError.ReadToEndAsync();
-                    var watch = Stopwatch.StartNew();
-                    try
-                    {
-                        process.StandardInput.WriteLine(Hello);
-                        process.StandardInput.Flush();
-                        Reply(process, 1, watch, token);
-                        process.StandardInput.WriteLine(Ready);
-                        process.StandardInput.WriteLine(Request);
-                        process.StandardInput.Flush();
-                        object response = Reply(process, 2, watch, token);
-                        return Parse(response, DateTimeOffset.UtcNow);
-                    }
-                    catch (Exception ex)
-                    {
-                        token.ThrowIfCancellationRequested();
-                        if (ex is IOException && errors.Wait(300)) throw Failure(errors.Result);
-                        throw;
-                    }
-                    finally
-                    {
-                        try { process.StandardInput.Close(); } catch (IOException) { }
-                        if (!process.WaitForExit(1500)) stop();
-                    }
-                }
-            }
+            var response = UsageRpc.Query(command, token, "Codex", Hello,
+                (input, result) => input.WriteLine(Ready), Request, Failure);
+            return Parse(response, DateTimeOffset.UtcNow);
         }
     }
 }

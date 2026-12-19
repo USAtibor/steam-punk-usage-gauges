@@ -28,6 +28,7 @@ namespace Clockwork
         internal void Sample(Reading value) { Latest = value; }
 
         internal bool Manual { get { return read == null; } }
+        internal bool Saved { get { return Latest != null && Latest.Saved; } }
 
         internal bool Ready(DateTimeOffset now, bool manual)
         {
@@ -36,7 +37,7 @@ namespace Clockwork
 
         internal bool Stale(DateTimeOffset now)
         {
-            if (Manual) return Latest == null || Latest.All == null || Latest.All.Expired(now);
+            if (Manual || Saved) return Latest == null || Latest.All == null || Latest.All.Expired(now);
             return Problem != null || Latest == null || Latest.Cached || (!fromFile && (now - Latest.AsOf).TotalMinutes > 12)
                 || (Latest.All != null && Latest.All.Expired(now)) || (Latest.Fable != null && Latest.Fable.Expired(now))
                 || (Latest.Session != null && Latest.Session.Expired(now)) || Latest.NextResetExpiry <= now;
@@ -44,6 +45,8 @@ namespace Clockwork
 
         internal string Status(DateTimeOffset now)
         {
+            if (Saved && !Latest.All.Expired(now)) return Name + " \u00b7 Saved " + Latest.AsOf.ToLocalTime().ToString("g") +
+                (Checking ? " \u00b7 Checking" : Problem == null ? "" : " \u00b7 " + Problem.Message);
             if (Manual) return Name + (Latest == null || Latest.All == null || Latest.All.Expired(now) ?
                 " \u00b7 No current reading" : " \u00b7 Manual " + Latest.AsOf.ToLocalTime().ToString("g"));
             if (Checking) return Name + " · Checking…";
@@ -77,8 +80,9 @@ namespace Clockwork
             catch (Exception e)
             {
                 Problem = e as UsageProblem ?? new UsageProblem("Usage unavailable", "Check the local " + Name + " installation and sign-in.");
-                if (Problem.ClearReading) Latest = null;
-                failures = Math.Min(failures + 1, 4);
+                // An explicit saved reading remains usable during a missing or conflicting report.
+                if (Problem.ClearReading && (!Saved || Latest.All.Expired(DateTimeOffset.UtcNow))) Latest = null;
+                failures = Saved && Problem.ClearReading ? 0 : Math.Min(failures + 1, 4);
             }
             finally
             {
@@ -87,7 +91,7 @@ namespace Clockwork
                 nextCheck = now.AddMinutes(failures <= 1 ? interval : Math.Min(30, interval * (1 << (failures - 1))));
                 if (failures == 1 && Problem != null && Problem.RetrySoon)
                     nextCheck = now.AddSeconds(30);
-                if (Latest != null && Problem == null)
+                if (Latest != null && (Problem == null || Saved))
                 {
                     var events = new DateTimeOffset?[] { Latest.All == null ? null : Latest.All.Reset,
                         Latest.Fable == null ? null : Latest.Fable.Reset, Latest.Session == null ? null : Latest.Session.Reset,

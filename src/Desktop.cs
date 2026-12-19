@@ -24,6 +24,7 @@ namespace Clockwork
         public GaugePlan Layout { get; set; }
         public bool GeminiAuto { get; set; }
         public GeminiSnapshot Gemini { get; set; }
+        public GrokSnapshot Grok { get; set; }
         public Preferences() { Theme = "deco"; Size = 100; Pinned = true; Layout = GaugePlan.Default(); }
 
         // A portable copy keeps its choices beside the executable. Installed copies can use AppData.

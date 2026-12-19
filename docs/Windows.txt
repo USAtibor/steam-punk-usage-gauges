@@ -1,4 +1,4 @@
-Steam Punk Usage Gauges 4.1 Beta 1 for Windows
+Steam Punk Usage Gauges 4.2 Beta 1 for Windows
 ==============================================
 
 Getting started
@@ -7,7 +7,7 @@ On Windows 10 or 11 with .NET Framework 4.8, extract the full ZIP to a folder
 you can write to. Open SteamPunkUsageGauges-ConceptV4.exe. The app runs as
 a standard user. This beta is unsigned. Keep Windows protection enabled.
 
-Upgrading from 4.0? Choose Exit from the old widget's menu and back up its
+Upgrading from 4.0 or 4.1? Choose Exit from the old widget's menu and back up its
 folder. Extract the new ZIP there, keeping GaugesConceptV4.settings.json
 and the bin folder. Open the new EXE and press F5 to refresh.
 
@@ -53,6 +53,27 @@ update settings. If the dial shows a dash, hover over the dashboard jewel
 for details. For an unrecognized CLI build, use a widget version that
 supports it or enter a manual reading.
 
+Grok Weekly Premium Limit
+
+Press Ctrl+M, check Grok and choose Apply layout. Choose 5 dials per row
+to keep all five on one row. Grok is optional in both layouts.
+
+For automatic readings, install Grok Build separately and sign in with
+your subscription account. The widget looks for %USERPROFILE%\.grok\bin\grok.exe.
+Your browser and the CLI can use different accounts. To switch the main
+CLI login, run grok login, choose the subscription account and press F5.
+
+A dash means that no current reading is available. To save a reading,
+right-click the widget and choose Grok weekly limit. In Grok, open
+Settings > Usage. Enter the percentage USED and the local reset time, or
+copy the English Weekly Premium Limit text and choose Paste usage. Review
+the values and choose Save reading.
+
+SAVED means the percentage comes from your saved reading. The countdown
+keeps running. A live reading for the same reset minute takes over once
+usage reaches or exceeds the saved percentage. The saved reading expires
+at reset. Choose Clear in Grok weekly limit to remove it earlier.
+
 Other controls
 
 Ctrl+T    View weekly targets and reset times.
@@ -64,4 +85,4 @@ Use Ctrl+M and + Add service for a manual amount or a local JSON report.
 Keep credentials out of reports and keep your settings file private.
 The guide includes sample reports, controls and troubleshooting.
 
-https://github.com/USAtibor/steam-punk-usage-gauges/tree/v4.1.0-beta.1
+https://github.com/USAtibor/steam-punk-usage-gauges/tree/v4.2.0-beta.1

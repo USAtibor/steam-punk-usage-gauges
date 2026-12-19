@@ -41,6 +41,7 @@ namespace Clockwork
         public string FableDetail;
         public DateTimeOffset AsOf;
         public bool Cached;
+        public bool Saved;
     }
 
     internal sealed class UsageProblem : Exception

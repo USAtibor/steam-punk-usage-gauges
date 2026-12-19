@@ -22,7 +22,7 @@ namespace Clockwork
             var titles = specs.Select(g => g.Name).ToArray();
             weekly = new TextBlock[titles.Length, 5];
             selectors = new Button[titles.Length];
-            sessionIds = specs.Where(g => !g.Custom && g.Id != "fable").Select(g => g.Id).ToArray();
+            sessionIds = specs.Where(g => g.Id == "claude" || g.Id == "codex" || g.Id == "gemini").Select(g => g.Id).ToArray();
             shortTerm = new TextBlock[sessionIds.Length, 4];
             reserve.TextWrapping = TextWrapping.Wrap;
             reserve.Margin = new Thickness(4, 2, 4, 2);
@@ -146,6 +146,7 @@ namespace Clockwork
                 (choice.Spec.Custom && choice.Quota != null && !choice.Quota.Reset.HasValue ? " \u00b7 No weekly reset" : " \u00b7 Waiting for a weekly reset") :
                 " \u00b7 Target now " + WeeklyPace.Percent(pace.Used, "0.00") + " used");
             zone.Text = (choice.Spec.Id == "gemini" ? "Antigravity shared week (includes Neon)" :
+                choice.Spec.Id == "grok" ? GrokUsage.Title + (choice.Source.Saved ? " (saved)" : "") :
                 choice.Saturday ? "Saturday goal" : choice.Spec.Custom ? "Custom service" : "Account schedule") + " \u00b7 " +
                 (TimeZoneInfo.Local.IsDaylightSavingTime(now) ? TimeZoneInfo.Local.DaylightName : TimeZoneInfo.Local.StandardName);
             for (int i = 0; i < 8; i++)

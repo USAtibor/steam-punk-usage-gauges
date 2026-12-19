@@ -7,10 +7,10 @@ using System.Windows;
 
 [assembly: AssemblyTitle("Steam Punk Usage Gauges - Pocket Watch")]
 [assembly: AssemblyProduct("Steam Punk Usage Gauges")]
-[assembly: AssemblyDescription("Desktop usage gauges for Claude, Fable, Codex and Gemini in Antigravity")]
-[assembly: AssemblyVersion("4.1.0.0")]
-[assembly: AssemblyFileVersion("4.1.0.0")]
-[assembly: AssemblyInformationalVersion("4.1.0-beta.1")]
+[assembly: AssemblyDescription("Desktop usage gauges for Claude, Fable, Codex, Gemini in Antigravity and Grok Build")]
+[assembly: AssemblyVersion("4.2.0.0")]
+[assembly: AssemblyFileVersion("4.2.0.0")]
+[assembly: AssemblyInformationalVersion("4.2.0-beta.1")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: ComVisible(false)]
 

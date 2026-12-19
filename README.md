@@ -1,14 +1,14 @@
 # Steam Punk Usage Gauges
 
-Track **Claude, Fable, Codex and Gemini** in one Windows desktop widget. Each needle shows how much of your weekly allowance you've used. The colored peg shows where you'd be at an even pace. When the needle passes the peg, you're spending faster than planned.
+Track **Claude, Fable, Codex, Gemini and Grok** in one Windows desktop widget. Each needle shows how much of your weekly allowance you've used. The colored peg shows where you'd be at an even pace. When the needle passes the peg, you're spending faster than planned.
 
-**[Download 4.1 Beta 1 for Windows](https://github.com/USAtibor/steam-punk-usage-gauges/releases/download/v4.1.0-beta.1/SteamPunkUsageGauges-ConceptV4.zip)** · Free · [Release notes](https://github.com/USAtibor/steam-punk-usage-gauges/releases/tag/v4.1.0-beta.1) · [SHA-256](https://github.com/USAtibor/steam-punk-usage-gauges/releases/download/v4.1.0-beta.1/SHA256SUMS.txt) · [Eight skins](#instrument-skins)
+**[Download 4.2 Beta 1 for Windows](https://github.com/USAtibor/steam-punk-usage-gauges/releases/download/v4.2.0-beta.1/SteamPunkUsageGauges-ConceptV4.zip)** · Free · [Release notes](https://github.com/USAtibor/steam-punk-usage-gauges/releases/tag/v4.2.0-beta.1) · [SHA-256](https://github.com/USAtibor/steam-punk-usage-gauges/releases/download/v4.2.0-beta.1/SHA256SUMS.txt) · [Eight skins](#instrument-skins)
 
-![Four brass dials in Deco Dynamo with weekly usage, pace pegs, a Codex reset counter and the Gemini countdown](docs/Concept-V4.png)
+![Five brass gauges in Deco Dynamo showing sample weekly usage and separate Gemini and Grok countdowns](docs/Concept-V4-Grok.png)
 
 *All screenshots and the animation use sample readings.*
 
-**New in 4.1 Beta 1** · Fold the gauges into a pocket watch with **Ctrl+W**. If an Antigravity update left your Gemini dial blank, this build restores automatic readings with CLI 1.5.31 and still supports 1.5.30.
+**New in 4.2 Beta 1** · [Track Grok’s Weekly Premium Limit](#grok-weekly-limit) with a weekly pace peg and a countdown to reset. Press **Ctrl+M**, check **Grok** and choose **Apply layout**. Set **Dials per row** to **5** to match the preview.
 
 ## Pocket Watch mode
 
@@ -31,13 +31,13 @@ Usage keeps refreshing while the watch is closed. Hover to see individual readin
 2. Open `SteamPunkUsageGauges-ConceptV4.exe`. Right-click the widget and choose **Manage services** or press **Ctrl+M**.
 3. Check the dials you want, then choose **Apply layout**. Hover over the jewel to check each connection. After signing in to a client, press **F5**.
 
-**Upgrading from 4.0** · Choose **Exit** from the old widget's menu. Back up its folder, then extract the new ZIP into that folder. Keep `GaugesConceptV4.settings.json` and any existing `bin` folder in place. Your layout and Gemini mode carry over. Open the new EXE and press **F5** to refresh.
+**Upgrading from 4.0 or 4.1** · Choose **Exit** from the old widget's menu. Back up its folder, then extract the new ZIP into that folder. Keep `GaugesConceptV4.settings.json` and any existing `bin` folder in place. Your layout and Gemini mode carry over. Open the new EXE and press **F5** to refresh.
 
-**4.1 Beta 1 is unsigned.** See the [release notes](https://github.com/USAtibor/steam-punk-usage-gauges/releases/tag/v4.1.0-beta.1) for the Windows ZIP checksum and the Microsoft Defender scan results for this build. Keep protection enabled. If a download is flagged, leave it quarantined and [report the version and detection name](https://github.com/USAtibor/steam-punk-usage-gauges/issues/new) without personal data.
+**4.2 Beta 1 is unsigned.** See the [release notes](https://github.com/USAtibor/steam-punk-usage-gauges/releases/tag/v4.2.0-beta.1) for the Windows ZIP checksum and the Microsoft Defender scan results for this build. Keep protection enabled. If a download is flagged, leave it quarantined and [report the version and detection name](https://github.com/USAtibor/steam-punk-usage-gauges/issues/new) without personal data.
 
 ## Choose your layout
 
-**Main** starts with all four dials. **Compact** starts with Claude, Codex and Gemini. Press **Ctrl+D** to switch between them.
+**Main** starts with Claude, Fable, Codex and Gemini. Grok is optional in both layouts. **Compact** starts with Claude, Codex and Gemini. Press **Ctrl+D** to switch between them.
 
 | Manage services | Two rows |
 | --- | --- |
@@ -60,6 +60,7 @@ Only the active layout checks usage. Each client handles its own sign-in. The ac
 | Claude and Fable | Sign in to [Claude Code](https://code.claude.com/docs/en/setup) with your subscription. Both dials share one check. Fable appears when the plan reports it. Hide both dials to stop Claude checks. |
 | Codex | Sign in to the [Codex CLI](https://developers.openai.com/codex/cli/) with ChatGPT. The brass counter shows available on-demand resets when the client reports them. Opening the panel never spends a reset. |
 | Gemini | Right-click and open **Gemini in Antigravity**. Enter the weekly percentage remaining and the local reset time, or opt into automatic checks with the supported Google CLI. The gauge follows the shared Gemini week, including Neon. |
+| Grok | Sign in to Grok Build with the subscription account, or [save your Weekly Premium Limit](#grok-weekly-limit) from Grok Settings. |
 | Custom | Choose **+ Add service** and enter a manual reading or select a local JSON report. No account client is required for a custom dial. |
 
 <details>
@@ -78,6 +79,18 @@ The dial uses the `gemini-weekly` bucket from `agy usage --json`. The five-hour 
 **Manual entry** is the default for Gemini on a new installation. Find the weekly percentage **remaining** in Antigravity under **Settings → Models → Gemini Models**. If 20% remains, the dial shows 80% used. Saving a manual entry turns off automatic checks. The entry expires at reset.
 
 </details>
+
+## Grok weekly limit
+
+Start with **Ctrl+M** and enable **Grok** in Main or Compact. The dial shows the percentage **used**. Click its peg for weekly checkpoints. Fold the widget with **Ctrl+W** to keep checking usage in Pocket Watch mode.
+
+**Automatic readings** use the account signed in to the [Grok Build CLI](https://github.com/xai-org/grok-build) at `%USERPROFILE%\.grok\bin\grok.exe`. The widget checks the weekly allowance about every five minutes. It ignores prepaid balances, monthly spending limits and individual session totals. A missing percentage leaves the live reading unavailable. An explicit zero displays as **0%**.
+
+**If the reset or percentage differs from Grok Settings**, check which account the CLI uses. Your browser can be signed in to another account. To switch the CLI’s saved sign-in, run `grok login`, choose the account with the subscription and press **F5** on the widget. This changes the login for your regular Grok CLI sessions too.
+
+**Saved readings** are available without a CLI. Right-click the widget and choose **Grok weekly limit**. In Grok, open **Settings → Usage**. Enter the total percentage used and the local reset time, or copy the English **Weekly Premium Limit** text and choose **Paste usage**. Verify the values, then choose **Save reading**.
+
+A **SAVED** dial shows the saved percentage with a running countdown. A live reading for the same reset minute takes over when usage reaches or exceeds that percentage. The saved reading expires at reset. You can also choose **Clear** to remove it.
 
 ## Add another service
 
@@ -119,7 +132,7 @@ The **Codex resets** counter glows green when a reset is available. **00** means
 | **Ctrl+T** or a pace peg | Open usage and reset details. |
 | **F5** or the jewel | Refresh active connections. Account checks normally run every five minutes, with a 30-second cooldown for manual refreshes. Hover for details if the jewel turns amber. |
 | **Ctrl+P** | Toggle always on top. |
-| Gear or right-click | Change size, skin or pace schedule, configure Gemini, hide or exit. |
+| Gear or right-click | Change size, skin or pace schedule, configure Gemini or Grok, hide or exit. |
 | Drag the housing | Move the widget. Click the tray icon to bring it back. |
 
 ## Instrument skins
@@ -143,13 +156,13 @@ The five Brassworks variations used its blank housing as a reference in Higgsfie
 
 ## Privacy
 
-The widget asks the local Claude Code client for `get_usage` and the local Codex CLI for `account/rateLimits/read` over standard input and output. The Google CLI is optional. The clients handle their own authentication and network requests. The widget sends no prompts, makes no reset or purchase requests, and has no developer-operated server. It keeps automatic readings in memory. It does not open credential files or save raw responses. The installed clients manage their own local state.
+The widget asks the local Claude Code client for `get_usage` and the local Codex CLI for `account/rateLimits/read` over standard input and output. When Grok is enabled, the widget asks the local Grok Build CLI for `_x.ai/billing` over the same type of connection. The request opens no chat session. Google and Grok both support manual entry. The clients handle their own authentication and network requests. The widget sends no prompts, makes no reset or purchase requests, and has no developer-operated server. It keeps automatic readings in memory. It does not open credential files or save raw responses. The installed clients manage their own local state.
 
-The widget saves appearance, layout, position, pin, watch sound and schedule choices, Google connection mode, custom dial names and file paths, and any manual values and timestamps in `GaugesConceptV4.settings.json` beside the executable, or in `%LOCALAPPDATA%\SteamPunkUsageGauges\ConceptV4.settings.json`. Keep your settings file private. This is an independent project. No client executables, credentials or personal settings are bundled in the Windows ZIP.
+The widget saves appearance, layout, position, pin, watch sound and schedule choices, Google connection mode, custom dial names and file paths, and any manual values and timestamps in `GaugesConceptV4.settings.json` beside the executable, or in `%LOCALAPPDATA%\SteamPunkUsageGauges\ConceptV4.settings.json`. For a saved Grok reading, the widget stores only the percentage and the times of capture and reset. It reads clipboard text only when you click **Paste usage** and discards that text after parsing. Keep your settings file private. This is an independent project. No client executables, credentials or personal settings are bundled in the Windows ZIP.
 
 ## Build and test
 
-Run `.\Build.ps1 -Verify` in PowerShell. It uses the Windows .NET Framework compiler, tests layout, service, pocket watch and desktop controls and simulates Codex and Google CLI responses over redirected pipes without starting those clients. Tests also verify that an unexpected integration blocks a Google quota request. To render sample screenshots, add `-PreviewDirectory .\obj\preview`. To check a signed-in client, add `-Live` for Claude or `-LiveCodex` for Codex. The optional Codex check reports which fields are available without printing account data.
+Run `.\Build.ps1 -Verify` in PowerShell. It uses the Windows .NET Framework compiler, tests layout, service, pocket watch and desktop controls and simulates Codex, Grok and Google CLI responses over redirected pipes without starting those clients. Tests also verify that an unexpected integration blocks a Google quota request. To render sample screenshots, add `-PreviewDirectory .\obj\preview`. To check a signed-in client, add `-Live` for Claude, `-LiveCodex` for Codex or `-LiveGrok` for Grok Build. The optional Codex and Grok checks report which fields are available without printing account data.
 
 The Windows ZIP contains `SteamPunkUsageGauges-ConceptV4.exe`, [the Windows guide](docs/Windows.txt) as `README.txt`, and `LICENSE.txt`. Use `.\Test-Release.ps1 -Package <zip> -Executable <exe> -ChecksumFile <SHA256SUMS.txt>` to check a prepared ZIP. This verifies the expected entries and hashes, runs Microsoft Defender on the ZIP and standalone EXE, then checks the files again. Results apply only to the files and definitions tested. Keep protection enabled and leave any flagged file quarantined.
 

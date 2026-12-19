@@ -2,6 +2,7 @@ param(
     [switch]$Verify,
     [switch]$Live,
     [switch]$LiveCodex,
+    [switch]$LiveGrok,
     [string]$PreviewDirectory,
     [string]$OutputPath
 )
@@ -25,7 +26,7 @@ $output = if ($OutputPath) { [IO.Path]::GetFullPath($OutputPath) } else { Join-P
 & $compiler @common @references /target:winexe /main:Clockwork.Program ('/out:' + $output) @sources
 if ($LASTEXITCODE -ne 0) { throw 'The widget did not compile.' }
 Write-Host "Built $output"
-if ($Verify -or $Live -or $LiveCodex -or $PreviewDirectory) {
+if ($Verify -or $Live -or $LiveCodex -or $LiveGrok -or $PreviewDirectory) {
     $testFolder = Join-Path ([System.IO.Path]::GetTempPath()) ('UsageMeter-check-' + [Guid]::NewGuid().ToString('N'))
     $null = New-Item -ItemType Directory -Path $testFolder
     $tests = Join-Path $testFolder 'MeterChecks.exe'
@@ -35,6 +36,7 @@ if ($Verify -or $Live -or $LiveCodex -or $PreviewDirectory) {
         $options = @()
         if ($Live) { $options += '--live' }
         if ($LiveCodex) { $options += '--live-codex' }
+        if ($LiveGrok) { $options += '--live-grok' }
         if ($PreviewDirectory) { $options += @('--preview', [IO.Path]::GetFullPath($PreviewDirectory)) }
         & $tests @options
         if ($LASTEXITCODE -ne 0) { throw 'A widget check failed.' }

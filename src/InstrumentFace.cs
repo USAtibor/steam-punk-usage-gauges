@@ -313,7 +313,8 @@ namespace Clockwork
                     continue;
                 }
                 bool timed = a != null && a.Reset.HasValue && !a.Expired(now);
-                string note = view.Spec.Id == "gemini" ? "Antigravity \u00b7 Shared Gemini week, including Neon" : view.Spec.Name;
+                string note = view.Spec.Id == "gemini" ? "Antigravity \u00b7 Shared Gemini week, including Neon" :
+                    view.Spec.Id == "grok" ? GrokUsage.Title : view.Spec.Name;
                 if (view.Spec.Custom && unbounded)
                 {
                     slot.Readout.SetValueText(Display.Percent(a, now), a == null ? 0 : a.Used, false, "USED");

@@ -371,6 +371,136 @@ namespace Clockwork
             Check(failing.Latest == null && source.Latest == overPipe, "Sign-out clears only the affected provider");
         }
 
+        private static void GrokChecks()
+        {
+            var now = new DateTimeOffset(2030, 2, 18, 10, 0, 0, TimeSpan.Zero);
+            var parser = new JavaScriptSerializer();
+            Func<string, Reading> parse = s => GrokUsage.Parse(parser.DeserializeObject(s.Replace('\'', '"')), now);
+            const string json = @"{'config':{'creditUsagePercent':32.45,'isUnifiedBillingUser':true,
+                'currentPeriod':{'type':'USAGE_PERIOD_TYPE_WEEKLY','start':'2030-02-13T04:15:00.500-05:00','end':'2030-02-20T09:15:00.500Z'},
+                'prepaidBalance':{'val':300},'billingPeriodEnd':'2030-02-22T15:00:00Z'}}";
+            var data = parse(json);
+            Check(data.All.Used == 32.45m && data.Session == null && !data.ResetCount.HasValue &&
+                data.All.Reset == new DateTimeOffset(2030, 2, 20, 9, 15, 0, 500, TimeSpan.Zero),
+                "Grok uses the weekly percentage and reset, independent of plan billing and prepaid balance");
+            Check(parse(json.Replace("32.45", "0")).All.Used == 0 && parse(json.Replace("32.45", "100")).All.Used == 100,
+                "Grok supports an empty or exhausted allowance");
+            string omitted = json.Replace("'creditUsagePercent':32.45,", "");
+            decimal value;
+            DateTime reset;
+            // Synthetic copy-and-paste samples. Exercise both a product breakdown and a year boundary.
+            var june = new DateTime(2025, 6, 3, 9, 0, 0);
+            const string copied = "Usage\nWeekly Premium Limit\n37% used\nResets Mon, Jun 9 at 3:30 PM\nGrok Build 37%\nExtra Usage Credits";
+            Check(GrokWindow.TryParseUsage(copied, june, out value, out reset) && value == 37 &&
+                reset == new DateTime(2025, 6, 9, 15, 30, 0), "Import Grok's Premium Limit and local reset, keeping PM");
+            Check(GrokWindow.TryParseUsage(copied.Replace("Grok Build 37%", "Grok Build 12%"), june, out value, out reset) &&
+                value == 37, "Use the premium total, independent of the per-product breakdown");
+            var december = new DateTime(2025, 12, 28, 9, 0, 0);
+            Check(GrokWindow.TryParseUsage("2.5% used Resets Thu, Jan 1 at 9:10 AM", december, out value, out reset) &&
+                reset.Year == 2026 && value == 2.5m, "Resolve the next calendar year at a December rollover");
+            foreach (string wrong in new[] { copied.Replace("37% used", "101% used"), copied.Replace("Mon,", "Tue,"),
+                copied.Replace("Jun 9", "Jun 2"), copied.Replace("used", "remaining"), "Grok Build 37%",
+                "Monthly spend limit 37% used Resets Mon, Jun 9 at 3:30 PM" })
+                Check(!GrokWindow.TryParseUsage(wrong, june, out value, out reset), "Reject expired, ambiguous or unrelated copied amounts");
+
+            var baseline = new GrokSnapshot { Used = 3, CheckedUtc = now.ToUnixTimeSeconds(),
+                ResetUtc = new DateTimeOffset(2030, 2, 20, 9, 15, 0, TimeSpan.Zero).ToUnixTimeSeconds() };
+            var saved = baseline.ReadingAt(now);
+            Check(saved.Saved && saved.All.Used == 3 && baseline.ReadingAt(saved.All.Reset.Value) == null &&
+                baseline.ReadingAt(now.AddSeconds(-1)) == null, "Expire saved readings at reset and reject future captures");
+            Check(GrokUsage.Confirm(data, saved) == data, "An explicit matching report within the displayed reset minute takes over");
+            foreach (var conflict in new[] { parse(json.Replace("32.45", "0")), parse(json.Replace("09:15", "09:16").Replace("04:15", "04:16")),
+                parse(json.Replace("02-20", "02-21").Replace("02-13", "02-14")) })
+            {
+                bool blocked = false;
+                try { GrokUsage.Confirm(conflict, saved); } catch (UsageProblem e) { blocked = e.ClearReading; }
+                Check(blocked, "A different week or lower percentage cannot replace a saved Premium Limit");
+            }
+            var current = DateTimeOffset.UtcNow;
+            var entry = new GrokSnapshot { Used = 3, CheckedUtc = current.ToUnixTimeSeconds(), ResetUtc = current.AddDays(4).ToUnixTimeSeconds() };
+            var actual = GrokUsage.CreateSource(entry, current);
+            Check(actual.Saved && !actual.Manual && actual.Ready(current, false), "Saved Grok usage does not stop background checks");
+            bool ready = false;
+            var trial = new UsageSource("Grok", delegate {
+                if (!ready) return parse(omitted);
+                return new Reading { AsOf = current, All = new Allowance { Name = GrokUsage.Title, Used = 5, Reset = current.AddDays(4) } };
+            });
+            trial.Sample(actual.Latest);
+            trial.Refresh(CancellationToken.None).GetAwaiter().GetResult();
+            Check(trial.Saved && trial.Latest.All.Used == 3 && trial.Latest.All.Reset == actual.Latest.All.Reset &&
+                trial.Detail(current).Contains("Saved") && trial.Detail(current).Contains("omitted") &&
+                !trial.Stale(current) && trial.Ready(current.AddMinutes(6), false), "CLI omissions retain the dated value and a pending retry");
+            ready = true;
+            trial.Refresh(CancellationToken.None).GetAwaiter().GetResult();
+            Check(!trial.Saved && trial.Latest.All.Used == 5 && trial.Problem == null, "Fresh data replaces the saved dial and removes the label");
+            foreach (var bad in new[] { "{}", omitted, json.Replace("WEEKLY", "MONTHLY"), json.Replace("32.45", "-1"),
+                json.Replace("32.45", "101"), json.Replace("32.45", "'42'"), json.Replace("32.45", "null"),
+                json.Replace("32.45", "true"), json.Replace("00.500Z", "00.500"), json.Replace("currentPeriod", "other"),
+                json.Replace("02-20", "02-17").Replace("02-13", "02-10"), json.Replace("02-20", "02-21"),
+                json.Replace("02-20", "02-26").Replace("02-13", "02-19"), omitted.Replace("true", "false"),
+                omitted.Replace("prepaidBalance", "used"), omitted.Replace("prepaidBalance", "monthlyLimit") })
+            {
+                bool rejected = false;
+                try { parse(bad); } catch (UsageProblem e) { rejected = e.ClearReading; }
+                Check(rejected, "A missing, malformed, expired or nonweekly Grok report cannot supply a reading");
+            }
+            var spec = GaugePlan.Default().Items.Single(x => x.Id == "grok");
+            var source = spec.CreateSource(new Preferences(), now);
+            source.Sample(data);
+            Check(!source.Manual && !spec.Main && !spec.Compact && new GaugeView(spec, source, now, true).Pace.Checkpoints[7] == data.All.Reset &&
+                new GaugeView(spec, source, data.All.Reset.Value, false).Pace == null, "Grok follows its own week only when enabled");
+            bool cancelled = false;
+            try { GrokUsage.Read(null, new CancellationToken(true)); } catch (OperationCanceledException) { cancelled = true; }
+            Check(cancelled, "Cancelled checks never start Grok");
+            var exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
+            string folder = Path.Combine(Path.GetTempPath(), "grok-check-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var command = GrokUsage.Command(exe, folder);
+                Check(command.UseShellExecute == false && command.CreateNoWindow && command.Arguments == "agent --no-leader stdio" &&
+                    command.EnvironmentVariables["XAI_API_KEY"] == null && command.EnvironmentVariables["GROK_DISABLE_AUTOUPDATER"] == "1",
+                    "Grok uses the local CLI with no inherited API key or updater");
+                command.Arguments = "--grok-fixture";
+                var overPipe = GrokUsage.Read(command, CancellationToken.None);
+                Check(overPipe.All.Used == 27.4m && overPipe.All.Reset > DateTimeOffset.UtcNow, "Grok ACP handshake and usage-only request");
+                command.Arguments += " --signed-out";
+                bool signedOut = false;
+                try { GrokUsage.Read(command, CancellationToken.None); }
+                catch (UsageProblem e) { signedOut = e.ClearReading && e.Message.Contains("Sign in") && !e.Detail.Contains("private"); }
+                Check(signedOut, "Grok sign-out clears readings without exposing the server's message");
+                Directory.CreateDirectory(Path.Combine(folder, ".grok"));
+                bool blocked = false;
+                try { GrokUsage.Command(exe, folder); } catch (UsageProblem e) { blocked = e.ClearReading; }
+                Check(blocked, "Do not load a project configuration for a Grok quota check");
+            }
+            finally
+            {
+                if (Directory.Exists(Path.Combine(folder, ".grok"))) Directory.Delete(Path.Combine(folder, ".grok"));
+                if (Directory.Exists(folder)) Directory.Delete(folder);
+            }
+        }
+
+        private static int GrokFixture(bool signedOut)
+        {
+            var parser = new JavaScriptSerializer();
+            var hello = parser.DeserializeObject(Console.ReadLine());
+            if (!object.Equals(UsageReport.Field(hello, "method"), "initialize") ||
+                !object.Equals(UsageReport.Field(UsageReport.Field(hello, "params"), "protocolVersion"), 1)) return 2;
+            Console.WriteLine("{\"id\":1,\"result\":{\"protocolVersion\":1}}");
+            var request = parser.DeserializeObject(Console.ReadLine());
+            if (!object.Equals(UsageReport.Field(request, "method"), "_x.ai/billing") ||
+                !object.Equals(UsageReport.Field(request, "id"), 2) || parser.Serialize(UsageReport.Field(request, "params")) != "{}") return 3;
+            Console.WriteLine("{\"method\":\"_x.ai/update\",\"params\":{}}");
+            if (signedOut) Console.WriteLine("{\"id\":2,\"error\":{\"code\":401,\"message\":\"private diagnostic\"}}");
+            else
+            {
+                var end = DateTimeOffset.UtcNow.AddDays(2);
+                Console.WriteLine(parser.Serialize(new { id = 2, result = new { config = new { creditUsagePercent = 27.4m,
+                    currentPeriod = new { type = "USAGE_PERIOD_TYPE_WEEKLY", start = end.AddDays(-7).ToString("o"), end = end.ToString("o") } } } }));
+            }
+            return 0;
+        }
+
         private static int FixtureServer()
         {
             // A real redirected-pipe round trip. No credentials or network requests.
@@ -404,16 +534,26 @@ namespace Clockwork
             var now = DateTimeOffset.UtcNow;
             var extra = new GaugeSpec { Id = "local-test", Name = "Studio", Main = true, Compact = false,
                 Limit = 250, Amount = 50, Remaining = true, UpdatedUtc = now.ToUnixTimeSeconds() };
+            var old = GaugePlan.Default();
+            old.Items.RemoveAll(g => g.Id == "grok");
+            old.Items.Add(new GaugeSpec { Id = "local-grok", Name = "Grok", Main = true, Amount = 30, Limit = 100 });
+            var upgraded = GaugePlan.Normalize(old);
+            Check(!upgraded.Items.Single(g => g.Id == "grok").Main &&
+                upgraded.Visible(false).Single(g => g.Id == "local-grok").Amount == 30 &&
+                upgraded.Items.Single(g => g.Id == "local-grok").Name == "Grok local", "Keep older custom Grok readings separate");
             var saved = new Preferences();
             saved.Layout.Items.Insert(1, extra);
             saved.Layout.MainColumns = 2;
             saved.Layout.Items[0].Compact = false;
             saved.GeminiAuto = true;
             saved.WatchSound = true;
+            saved.Grok = new GrokSnapshot { Used = 22, CheckedUtc = now.ToUnixTimeSeconds(), ResetUtc = now.AddDays(1).ToUnixTimeSeconds() };
             Check(saved.Save(), "Save custom layouts");
             var loaded = Preferences.Load();
-            Check(loaded.Layout.Items.Count == 5 && loaded.Layout.Items[1].Id == extra.Id && loaded.GeminiAuto && loaded.WatchSound &&
+            Check(loaded.Layout.Items.Count == 6 && loaded.Layout.Items[1].Id == extra.Id && loaded.GeminiAuto && loaded.WatchSound &&
                 loaded.Layout.MainColumns == 2 && loaded.Layout.Visible(true).Length == 2, "Both layout selections, order, columns and Google mode survive a restart");
+            Check(loaded.Grok != null && loaded.Grok.ReadingAt(now).All.Used == 22 && loaded.Grok.ResetUtc == saved.Grok.ResetUtc,
+                "Saved premium usage survives a restart without saving clipboard text");
             var reading = LocalUsage.Manual(loaded.Layout.Items[1]);
             Check(reading.All.Used == 80 && !reading.All.Reset.HasValue, "Convert remaining credits to used without inventing a reset");
             var corrupted = loaded.Layout;
@@ -422,7 +562,7 @@ namespace Clockwork
             corrupted.MainColumns = 0;
             foreach (var g in corrupted.Items.Where(i => i != null)) g.Main = g.Compact = false;
             var safe = GaugePlan.Normalize(corrupted);
-            Check(safe.MainColumns > 0 && safe.Items.Count == 5 && safe.Visible(true).Length == 1 && safe.Visible(false).Length == 1,
+            Check(safe.MainColumns > 0 && safe.Items.Count == 6 && safe.Visible(true).Length == 1 && safe.Visible(false).Length == 1,
                 "Bad settings cannot hide the entire instrument or create duplicate dials");
             Check(!GaugePlan.ValidName("") && !GaugePlan.ValidName("bad\nlabel") && GaugePlan.ValidName("Studio 2"), "Short labels remain legible");
             var future = now.AddDays(4).ToString("o", CultureInfo.InvariantCulture);
@@ -500,6 +640,10 @@ namespace Clockwork
                 Check(button != null && button.IsEnabled, "Service control " + label);
                 button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             };
+            click("Show Grok");
+            Check(editor.Plan.Visible(false).Last().Id == "grok" && !editor.Plan.Visible(true).Any(g => g.Id == "grok"),
+                "Turning on Grok leaves the other layout unchanged");
+            click("Show Grok");
             click("Edit compact layout");
             click("Show only Codex");
             click("Show Codex");
@@ -512,7 +656,7 @@ namespace Clockwork
             click("Show all");
             FindControl<ComboBox>(ArrangePanel(editor), "Maximum dials per row").SelectedIndex = 1;
             click("Edit main layout");
-            Check(editor.Plan.Visible(true).Length == 4 && editor.Plan.CompactColumns == 2 &&
+            Check(editor.Plan.Visible(true).Length == 5 && editor.Plan.CompactColumns == 2 &&
                 editor.Plan.MainColumns == 4, "Each layout keeps a separate row width");
             click("Cancel");
             Check(plan.Visible(true).Length == 3 && plan.Items[1].Id == "fable" && plan.CompactColumns == 4,
@@ -536,12 +680,13 @@ namespace Clockwork
             widget.ToggleCompact();
             widget.ShowSample(claude, now, codex, gemini);
             Check(face.Count == 4 && widget.ActiveSources == 3 && face["codex"].Dial.Used == 56m, "Switching back restores original service positions");
-            for (int mask = 1; mask < 16; mask++)
+            var grok = new Reading { AsOf = now, All = new Allowance { Name = "Grok", Used = 42.5m, Reset = now.AddDays(4.5) } };
+            for (int mask = 1; mask < (1 << plan.Items.Count); mask++)
             {
                 int index = 0;
                 foreach (var g in plan.Items) g.Main = (mask & (1 << index++)) != 0;
                 widget.ApplyLayout(plan, false);
-                widget.ShowSample(claude, now, codex, gemini);
+                widget.ShowSample(claude, now, codex, gemini, grok);
                 widget.UpdateLayout();
                 Check(widget.ActiveSources == plan.Visible(false).Select(s => s.SourceId).Distinct().Count() &&
                     face.Count == plan.Visible(false).Length && face.Resets.IsVisible == face.Contains("codex"),
@@ -555,6 +700,30 @@ namespace Clockwork
                 }
                 if (mask == 9 && directory != null) Save(Render(widget.Face, 2), Path.Combine(directory, "Concept-V4-Pair.png"));
             }
+            plan.MainColumns = 5;
+            widget.ApplyLayout(plan, false);
+            widget.ShowSample(claude, now, codex, gemini, grok);
+            foreach (var skin in Skin.AllSkins)
+            {
+                widget.ChooseSkin(skin);
+                widget.UpdateLayout();
+                Check(face.Count == 5 && widget.ActiveSources == 4 && face["grok"].Dial.Used == 42.5m &&
+                    face["grok"].Plate.IsVisible && face["grok"].Seat.Y == face["claude"].Seat.Y &&
+                    face["grok"].Seat.X > face["gemini"].Seat.X && face["grok"].Seat.X + face["grok"].Seat.Radius < face.Root.ActualWidth,
+                    "All five services fit beside one another with a Grok countdown in every skin");
+            }
+            widget.ChooseSkin(Skin.Find("deco"));
+            widget.UpdateLayout();
+            if (directory != null) Save(Render(widget.Face, 1), Path.Combine(directory, "Concept-V4-Grok.png"));
+            widget.Fold();
+            Check(widget.Watch.Lid.ToolTip.ToString().Contains("Grok"), "The closed watch includes Grok");
+            widget.Reveal();
+            face["grok"].Plate.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            var details = widget.OwnedWindows.OfType<PaceWindow>().Single();
+            Check(details.IsVisible, "The Grok register opens usage and resets");
+            if (directory != null) Save(Render(ArrangePanel(details), 1), Path.Combine(directory, "Concept-V4-Grok-Details.png"));
+            details.Close();
+            plan.Items.Single(g => g.Id == "grok").Main = false;
             plan.Items.Reverse();
             plan.MainColumns = 2;
             widget.ApplyLayout(plan, false);
@@ -914,6 +1083,15 @@ namespace Clockwork
             Check(setup.ActualHeight > 200 && setup.ActualHeight < 660 && !settings.Automatic, "Gemini controls default to local readings and fit on screen");
             if (directory != null) Save(Render(setup, 2), Path.Combine(directory, "Concept-V4-Gemini.png"));
             settings.Close();
+            var stamp = DateTimeOffset.Now;
+            var premium = new GrokSnapshot { Used = 12.5m, CheckedUtc = stamp.ToUnixTimeSeconds(), ResetUtc = stamp.AddDays(2).ToUnixTimeSeconds() };
+            var grokSettings = new GrokWindow(widget, face.Skin, premium);
+            var grokPanel = ArrangePanel(grokSettings);
+            Check(FindControl<Button>(grokPanel, "Clear").IsEnabled && FindControl<Button>(grokPanel, "Paste usage") != null &&
+                FindControl<TextBox>(grokPanel, "Weekly used (%)").Text == 12.5m.ToString(CultureInfo.CurrentCulture),
+                "The Grok panel uses percentage consumed and supports editing, pasting and clearing");
+            if (directory != null) Save(Render(grokPanel, 1), Path.Combine(directory, "Concept-V4-Grok-Settings.png"));
+            grokSettings.Close();
             LayoutChecks(widget, sample, cx, gm, now, directory);
             widget.Fold();
             var lastWatch = widget.Watch;
@@ -929,6 +1107,7 @@ namespace Clockwork
             try
             {
                 if (args.Contains("--fixture")) return FixtureServer();
+                if (args.Contains("--grok-fixture")) return GrokFixture(args.Contains("--signed-out"));
                 if (args.Contains("--gemini-fixture"))
                 {
                     Console.Error.WriteLine("This diagnostic must stay off the dial.");
@@ -938,6 +1117,7 @@ namespace Clockwork
                 }
                 ParserChecks();
                 CodexChecks();
+                GrokChecks();
                 GeminiChecks();
                 ServiceChecks();
                 PaceChecks();
@@ -972,6 +1152,20 @@ namespace Clockwork
                     }
                 }
 
+                if (args.Contains("--live-grok"))
+                {
+                    try
+                    {
+                        var live = GrokUsage.Read(CancellationToken.None);
+                        Check(live.All != null && live.All.Reset > DateTimeOffset.UtcNow, "Grok reports an active week");
+                        Console.WriteLine("Grok live check passed. Explicit weekly usage and reset present.");
+                    }
+                    catch (UsageProblem problem)
+                    {
+                        Console.Error.WriteLine(problem.Message + ". " + problem.Detail);
+                        return 1;
+                    }
+                }
                 int p = Array.IndexOf(args, "--preview");
                 WindowChecks(p >= 0 ? args[p + 1] : null);
                 Console.WriteLine("{0} checks passed.", count);
